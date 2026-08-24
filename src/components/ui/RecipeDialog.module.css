@@ -1,0 +1,62 @@
+.eyebrow {
+  font-size: var(--text-xs);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--modal-accent);
+}
+
+.title {
+  font-size: var(--text-xl);
+  overflow-wrap: anywhere;
+}
+
+.content {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.link {
+  align-self: flex-start;
+  max-width: 100%;
+  padding: var(--space-2) var(--space-4);
+  background: var(--modal-raised);
+  border-radius: 999px;
+  color: var(--modal-text);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.link:hover {
+  color: var(--modal-accent);
+}
+
+.text {
+  max-width: 42rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.65;
+}
+
+.photos {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  align-items: center;
+}
+
+/*
+ * A screenshot is the thing being read, so it keeps its aspect ratio and takes
+ * the width available. Deliberately not height-capped: a tall recipe should
+ * scroll at a readable width rather than shrink to fit.
+ */
+.photo {
+  width: auto;
+  max-width: 100%;
+  height: auto;
+  border-radius: var(--radius-md);
+  background: var(--modal-raised);
+}

@@ -1,0 +1,148 @@
+# 14 menus
+
+Sept jours, deux repas par jour : quatorze menus à trouver chaque semaine.
+
+Une petite application web pour décider ce qu'on mange cette semaine.
+
+Deux écrans :
+
+- **La semaine** — ce qui est prévu, avec aujourd'hui et demain mis en avant.
+- **Planifier** — en trois temps : quels créneaux remplir, quels menus préparer,
+  puis quel menu va dans quel créneau.
+
+Une semaine va du lundi au dimanche et chaque jour a deux créneaux, midi et
+soir. À l'intérieur d'une semaine seuls les jours comptent ; la semaine
+elle-même est identifiée par la date de son lundi, et celle en cours est
+simplement celle qui commence ce lundi-ci — il n'y a rien à basculer à la main.
+
+Chaque menu a un titre, une description, et une **recette** : un lien, un texte
+complet, des captures d'écran, ou n'importe quelle combinaison des trois. La
+recette ne s'affiche jamais dans le flux — cliquer n'importe où sur un menu
+l'ouvre dans une visionneuse, quel que soit le jour. Côté planification elle est
+repliée par défaut, pour que la saisie reste une liste de titres.
+
+## Développement
+
+```bash
+npm install
+npm run dev          # http://localhost:5173
+npm test             # unitaires : modèle + rendu des deux écrans
+npm run test:e2e     # Playwright, contre le serveur de dev
+npm run typecheck
+npm run build
+```
+
+Les tests de bout en bout couvrent ce que les tests unitaires ne peuvent pas :
+le passage complet par l'écran de planification, la persistance après un
+rechargement, la synchronisation entre deux onglets, la reprise du plan sur un
+second « appareil » via le relais, et le cas du lien dont le document est
+introuvable.
+
+```bash
+npm run test:e2e:build                       # contre le bundle de production
+npm run test:e2e -- --grep-invert @network   # sans le relais public
+```
+
+Les tests du service worker (manifeste, lecture hors ligne) ne tournent que
+contre le bundle : le service worker n'est pas généré en développement.
+`insecure-context.spec.ts` rejoue le cas « ouvert en HTTP depuis un téléphone »
+en retirant `crypto.randomUUID` de la page.
+
+Le dev server et le bundle de production chargent le WebAssembly d'Automerge par
+des chemins différents — les deux valent la peine d'être testés. Le test marqué
+`@network` dépend de `sync.automerge.org` ; la propagation y prend de quelques
+secondes à une minute, il est donc long et réessaie.
+
+## Comment les données sont stockées
+
+Tout l'état vit dans un document [Automerge](https://automerge.org) :
+
+- **IndexedDB** le garde sur cet appareil ;
+- **BroadcastChannel** synchronise les onglets ouverts ;
+- le relais public **`wss://sync.automerge.org`** permet d'ouvrir le même plan
+  sur un téléphone ou un second ordinateur.
+
+L'adresse du document est dans la query string (`?doc=automerge:…`) ; l'écran
+courant est dans le hash (`#/week`, `#/plan`). Partager l'URL complète partage
+le plan.
+
+> ⚠️ `sync.automerge.org` est un relais **public** : toute personne disposant de
+> l'URL du document peut le lire et le modifier. Pas de mot de passe, pas de
+> compte.
+
+Le panneau **Réglages** (l'engrenage, en haut à droite) permet de partager le
+lien du plan courant, d'en ouvrir un autre (en collant son lien ou son seul
+identifiant), d'en démarrer un nouveau, et de changer de relais — ou de
+le vider pour ne rien synchroniser du tout. Le relais est un choix propre à
+l'appareil, gardé dans `localStorage` ; les adaptateurs réseau étant figés à la
+création du dépôt, en changer redémarre l'application.
+
+Un relais autre que le relais public est **inscrit dans le lien de partage**
+(`&relay=…`) : un plan qui ne vit que sur votre serveur n'est joignable que par
+là, et un lien sans cette indication n'y mènerait pas. Le destinataire adopte le
+relais que le lien désigne. Le relais public, lui, reste implicite pour garder
+les liens courts, et un paramètre vide est ignoré — un lien ne doit pas pouvoir
+couper la synchronisation en douce.
+
+Démarrer un nouveau plan ne supprime pas l'ancien : son lien continue d'y
+donner accès.
+
+## Application installable
+
+`14 menus` s'installe depuis le navigateur et fonctionne **hors ligne** : le
+service worker met en cache toute la coquille, y compris les ~3,5 Mo de
+WebAssembly d'Automerge, et les données vivent déjà en local dans IndexedDB. Une
+fois installée, l'application s'ouvre sur `start_url` sans `?doc=` ; l'adresse du
+dernier plan est donc mémorisée dans `localStorage` pour rouvrir le bon document
+au lieu d'en créer un vide à chaque lancement.
+
+Hors ligne, la synchronisation entre appareils s'arrête simplement et reprend au
+retour du réseau — c'est Automerge qui s'en charge, sans conflit à trancher.
+
+### Contexte sécurisé
+
+Le service worker, l'installation et `crypto.randomUUID` demandent un **contexte
+sécurisé** : `https://` ou `localhost`. Ouvrir le serveur de dev depuis un
+téléphone via `http://192.168.x.x:5173` n'en est pas un.
+
+L'application reste entièrement utilisable dans ce cas — les identifiants
+retombent sur `crypto.getRandomValues`, et l'enregistrement du service worker est
+simplement ignoré — mais il n'y a alors ni installation ni cache hors ligne. Pour
+essayer ces fonctions sur un téléphone il faut une vraie origine HTTPS : un
+tunnel (`cloudflared`, `ngrok`) ou un certificat de confiance locale (`mkcert`,
+dont il faut installer l'autorité sur le téléphone). Un certificat auto-signé
+non approuvé ne suffit pas : les navigateurs refusent d'y enregistrer un service
+worker.
+
+Deux dessins servent de source : `public/icon.svg` pour l'icône installée (sept
+jours, deux repas) et `public/favicon.svg` pour l'onglet — sept colonnes
+deviennent illisibles à 16 px, la favicone en garde donc trois. `npm run icons`
+produit les PNG des deux à l'aide du Chromium livré avec Playwright, plutôt que
+d'ajouter une chaîne d'outils graphiques.
+
+## Structure
+
+```
+src/
+  automerge/   repo (adaptateurs) et résolution du document au démarrage
+  model/       types, initialisation, helpers purs, fonctions de mutation
+  components/  week/ (écran semaine) · plan/ (écran planification) · ui/
+  styles/      tokens.css (variables) + global.css ; le reste en CSS Modules
+```
+
+Les semaines sont une **map indexée par la date de leur lundi**, pas une liste :
+si deux appareils ouvrent l'application le même lundi, ils créent la même clé
+au lieu de deux semaines en double, et les dates ISO se trient toutes seules.
+
+Chaque écriture dans le document est une fonction nommée dans
+`src/model/mutations.ts`, ce qui garde les composants à l'écart de la
+manipulation du document et rend les invariants testables — par exemple :
+supprimer un menu vide tous les créneaux qui le référençaient.
+
+Les captures de recette vivent **dans le document** pour se synchroniser comme
+le reste. `src/model/photos.ts` les réduit donc à 1600 px de côté et les
+ré-encode en WebP avant stockage ; au-delà de 1,5 Mo l'image est refusée.
+
+## Pas encore fait
+
+Les tags, les notes par créneau, la liste de courses, l'impression.

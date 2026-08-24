@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="14 menus">
+  <rect width="32" height="32" rx="7" fill="#b4531f"/>
+  <!--
+    The app icon's seven columns turn to mush at 16px, so the favicon keeps the
+    idea — a grid of days, midday over evening — with only three.
+  -->
+  <g fill="#faf7f2">
+    <g opacity="0.55">
+      <rect x="5" y="9" width="6" height="6" rx="2"/>
+      <rect x="13" y="9" width="6" height="6" rx="2"/>
+      <rect x="21" y="9" width="6" height="6" rx="2"/>
+    </g>
+    <rect x="5" y="18" width="6" height="6" rx="2"/>
+    <rect x="13" y="18" width="6" height="6" rx="2"/>
+    <rect x="21" y="18" width="6" height="6" rx="2"/>
+  </g>
+</svg>

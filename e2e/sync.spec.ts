@@ -8,6 +8,7 @@ import {
   planning,
   tab,
   weekStrip,
+  shareInvitation,
 } from "./helpers"
 
 test("the plan survives a reload (IndexedDB)", async ({ page }) => {
@@ -22,19 +23,20 @@ test("the plan survives a reload (IndexedDB)", async ({ page }) => {
   await waitForStorageFlush(page, docIdOf(url))
 
   await page.reload()
-  expect(docIdOf(page.url())).toBe(docIdOf(url))
+  const reopened = await page.evaluate(() => localStorage.getItem("14-menus:last-doc"))
+  expect(docIdOf(reopened ?? "")).toBe(docIdOf(url))
   await tab(page, "La semaine").click()
   await expect(weekStrip(page).getByText("Poulet rôti")).toBeVisible()
 })
 
 test("two tabs of the same browser stay in step (BroadcastChannel)", async ({ page, context }) => {
-  const url = await bootFresh(page)
+  await bootFresh(page)
   await tab(page, "Planifier").click()
   await addMenu(page, "Chili sin carne")
   await placeMenu(page, "Chili sin carne", /^Samedi soir/)
 
   const second = await context.newPage()
-  await second.goto(url)
+  await second.goto("/")
   await expect(weekStrip(second).getByText("Chili sin carne")).toBeVisible()
 
   // And an edit in the second tab reaches the first without a reload.
@@ -55,18 +57,19 @@ test("two tabs of the same browser stay in step (BroadcastChannel)", async ({ pa
  */
 test("a second device picks the plan up from the relay @network", async ({ page, browser }) => {
   test.setTimeout(180_000)
-  const url = await bootFresh(page)
+  await bootFresh(page)
   await tab(page, "Planifier").click()
   await addMenu(page, "Ratatouille")
   await placeMenu(page, "Ratatouille", /^Dimanche midi/)
 
+  const invitation = await shareInvitation(page)
   const otherDevice = await browser.newContext()
   const otherPage = await otherDevice.newPage()
   try {
     await expect
       .poll(
         async () => {
-          await otherPage.goto(url)
+          await otherPage.goto(invitation)
           await otherPage.waitForTimeout(2000)
           return weekStrip(otherPage).getByText("Ratatouille").count()
         },
@@ -94,19 +97,21 @@ test("a link whose document cannot be fetched offers a retry, not just a reset",
   test.slow()
   const url = await bootFresh(page)
 
+  const invitation = await shareInvitation(page)
   const isolated = await browser.newContext()
   const other = await isolated.newPage()
   // No shared storage, no shared BroadcastChannel, and now no relay either.
   await other.routeWebSocket(/sync\.automerge\.org/, (ws) => ws.close())
 
   try {
-    await other.goto(url)
+    await other.goto(invitation)
     await expect(other.getByText(/introuvable/)).toBeVisible({ timeout: 30_000 })
     await expect(other.getByRole("button", { name: "Réessayer" })).toBeVisible()
 
     await other.getByRole("button", { name: "Repartir de zéro" }).click()
     await expect(tab(other, "Planifier")).toBeVisible()
-    expect(docIdOf(other.url())).not.toBe(docIdOf(url))
+    const fresh = await other.evaluate(() => localStorage.getItem("14-menus:last-doc"))
+    expect(docIdOf(fresh ?? "")).not.toBe(docIdOf(url))
   } finally {
     await isolated.close()
   }

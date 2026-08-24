@@ -1,7 +1,6 @@
 import type { DayKey, Week } from "../../model/types"
 import { DAY_LABELS, SLOT_LABELS, SLOT_ORDER, menuById } from "../../model/weeks"
 import { MenuCard } from "../ui/MenuCard"
-import { navigate } from "../../useHashRoute"
 import styles from "./DayHeroCard.module.css"
 
 type Props = {
@@ -9,9 +8,10 @@ type Props = {
   day: DayKey
   /** "Aujourd'hui" / "Demain" — what makes this day worth the spotlight. */
   eyebrow: string
+  onPlan: () => void
 }
 
-export function DayHeroCard({ week, day, eyebrow }: Props) {
+export function DayHeroCard({ week, day, eyebrow, onPlan }: Props) {
   const enabled = SLOT_ORDER.filter((slot) => week.days[day][slot].enabled)
 
   return (
@@ -33,7 +33,7 @@ export function DayHeroCard({ week, day, eyebrow }: Props) {
                 {menu ? (
                   <MenuCard menu={menu} variant="hero" />
                 ) : (
-                  <button className={styles.empty} type="button" onClick={() => navigate("plan")}>
+                  <button className={styles.empty} type="button" onClick={onPlan}>
                     Rien de prévu — planifier
                   </button>
                 )}

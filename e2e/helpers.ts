@@ -12,16 +12,51 @@ export function weekStrip(page: Page) {
   return page.getByRole("list", { name: "Toute la semaine" })
 }
 
-export function docIdOf(url: string): string {
-  return (new URL(url).searchParams.get("doc") ?? "").replace(/^automerge:/, "")
+export function docIdOf(reference: string): string {
+  if (reference.startsWith("automerge:")) return reference.replace(/^automerge:/, "")
+  const hash = new URL(reference).hash
+  if (!hash.startsWith("#sync=")) return ""
+  try {
+    const encoded = hash.slice("#sync=".length).replaceAll("-", "+").replaceAll("_", "/")
+    const connection = JSON.parse(Buffer.from(encoded, "base64").toString("utf8")) as {
+      document?: string
+    }
+    return (connection.document ?? "").replace(/^automerge:/, "")
+  } catch {
+    return ""
+  }
 }
 
-/** Loads the app fresh and returns the `?doc=` URL it created for itself. */
+/** Loads the local-first app and returns its internally remembered document URL. */
 export async function bootFresh(page: Page): Promise<string> {
   await page.goto("/")
   await expect(tab(page, "Planifier")).toBeVisible()
-  await expect(page).toHaveURL(/\?doc=automerge/)
-  return page.url()
+  await expect(page).toHaveURL((url) => url.search === "" && url.hash === "")
+  const document = await page.evaluate(() => localStorage.getItem("14-menus:last-doc"))
+  expect(document).toMatch(/^automerge:/)
+  return document!
+}
+
+/** Explicitly enables sync and returns the transient invitation. */
+export async function shareInvitation(page: Page): Promise<string> {
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"])
+  await page.evaluate(() =>
+    Object.defineProperty(navigator, "share", { value: undefined, configurable: true }),
+  )
+  await page.getByRole("button", { name: "Réglages", exact: true }).click()
+  const dialog = page.getByRole("dialog", { name: "Réglages" })
+  const enable = dialog.getByRole("button", { name: "Rendre partageable" })
+  if (await enable.isVisible()) {
+    await enable.click()
+    await expect(dialog.getByRole("button", { name: "Copier le lien" })).toBeVisible({
+      timeout: 15_000,
+    })
+  }
+  await dialog.getByRole("button", { name: "Copier le lien" }).click()
+  await expect(dialog.getByRole("status")).toHaveText("Lien copié.")
+  const invitation = await page.evaluate(() => navigator.clipboard.readText())
+  await dialog.getByRole("button", { name: "Fermer les réglages" }).click()
+  return invitation
 }
 
 /** Confirm windows guard destructive actions; Playwright dismisses them by default. */

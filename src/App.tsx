@@ -1,25 +1,42 @@
 import { useEffect, useMemo, useState } from "react"
-import { useDocument, type AutomergeUrl } from "@automerge/react"
+import { useDocument, type AutomergeUrl, type Repo } from "@automerge/react"
 import type { MenuPlanDoc } from "./model/types"
 import { ensureWeek } from "./model/mutations"
 import { mondayOf } from "./model/dates"
-import { startFreshDoc } from "./automerge/docUrl"
+import {
+  connectionUrl,
+  preferredRelay,
+  rememberConnection,
+  setPreferredRelay,
+  type SyncConnection,
+} from "./automerge/connection"
+import { changeRepoRelay, enableRepoSync, repoRelayConnected } from "./automerge/repo"
 import { CurrentWeekScreen } from "./components/week/CurrentWeekScreen"
 import { PlanningScreen } from "./components/plan/PlanningScreen"
 import { SettingsDialog } from "./components/settings/SettingsDialog"
-import { navigate, useHashRoute, type Route } from "./useHashRoute"
 import styles from "./App.module.css"
 
-const TABS: { route: Route; label: string }[] = [
-  { route: "week", label: "La semaine" },
-  { route: "plan", label: "Planifier" },
+type Screen = "week" | "plan"
+
+const TABS: { screen: Screen; label: string }[] = [
+  { screen: "week", label: "La semaine" },
+  { screen: "plan", label: "Planifier" },
 ]
 
-export function App({ docUrl: initialDocUrl }: { docUrl: AutomergeUrl }) {
-  const route = useHashRoute()
-  // Held in state so starting a new plan can swap documents in place. Reloading
-  // instead would race the new document's write to IndexedDB.
-  const [docUrl, setDocUrl] = useState(initialDocUrl)
+type Props = {
+  docUrl: AutomergeUrl
+  repo: Repo
+  initialRelay?: string
+  onNewPlan: () => void
+  onImport: (connection: SyncConnection) => Promise<void>
+}
+
+export function App({ docUrl, repo, initialRelay, onNewPlan, onImport }: Props) {
+  // These are views of one document, not destinations worth putting in history.
+  const [screen, setScreen] = useState<Screen>("week")
+  const [relay, setRelay] = useState(initialRelay)
+  const [relayOnline, setRelayOnline] = useState(() => repoRelayConnected(repo))
+  const [relayPreference, setRelayPreference] = useState(preferredRelay)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [doc, changeDoc] = useDocument<MenuPlanDoc>(docUrl, { suspense: true })
 
@@ -31,39 +48,56 @@ export function App({ docUrl: initialDocUrl }: { docUrl: AutomergeUrl }) {
     if (missing) changeDoc(ensureWeek(monday))
   }, [missing, monday, changeDoc])
 
-  // What another device needs: built from the document actually open, without
-  // this session's current screen tacked on.
-  const shareUrl = useMemo(() => {
-    const url = new URL(window.location.href)
-    url.hash = ""
-    url.searchParams.set("doc", docUrl)
-    return url.toString()
-  }, [docUrl])
+  useEffect(() => {
+    if (!relay) return
+    const update = () => setRelayOnline(repoRelayConnected(repo))
+    update()
+    const interval = window.setInterval(update, 1_000)
+    return () => window.clearInterval(interval)
+  }, [relay, repo])
+
+  // The invitation is generated separately; the sender's own URL stays clean.
+  const invitationUrl = useMemo(
+    () => connectionUrl(docUrl, relay ?? relayPreference),
+    [docUrl, relay, relayPreference],
+  )
+
+  const enableSync = async () => {
+    if (relay) return
+    const nextRelay = relayPreference
+    await enableRepoSync(repo, nextRelay)
+    rememberConnection(docUrl, nextRelay)
+    setRelayOnline(true)
+    setRelay(nextRelay)
+  }
 
   return (
     <div className={styles.app}>
       <header className={styles.header}>
         <h1 className={styles.brand}>14 menus</h1>
-        <div className={styles.controls}>
-          <nav className={styles.nav}>
-            {TABS.map(({ route: target, label }) => (
+        <nav className={styles.nav}>
+            {TABS.map(({ screen: target, label }) => (
               <button
                 key={target}
                 type="button"
-                aria-current={route === target ? "page" : undefined}
-                className={`${styles.tab} ${route === target ? styles.active : ""}`}
-                onClick={() => navigate(target)}
+                aria-pressed={screen === target}
+                className={`${styles.tab} ${screen === target ? styles.active : ""}`}
+                onClick={() => setScreen(target)}
               >
                 {label}
               </button>
             ))}
-          </nav>
-          <button
-            type="button"
-            className={styles.settings}
-            aria-label="Réglages"
-            onClick={() => setSettingsOpen(true)}
-          >
+        </nav>
+        <button
+          type="button"
+          className={`${styles.settings} ${relay ? (relayOnline ? styles.connected : styles.offline) : styles.local}`}
+          aria-label="Réglages"
+          title={relay ? `Relais : ${relay}` : "Ce plan ne quitte pas cet appareil"}
+          onClick={() => setSettingsOpen(true)}
+        >
+          <span className={styles.syncStatus}>
+            {relay ? (relayOnline ? "Plan partagé" : "Plan partagé · hors ligne") : "Plan local"}
+          </span>
             <svg
               className={styles.settingsIcon}
               viewBox="0 0 24 24"
@@ -77,23 +111,35 @@ export function App({ docUrl: initialDocUrl }: { docUrl: AutomergeUrl }) {
               <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.09a2 2 0 0 1 1 1.74v.5a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.38a2 2 0 0 0-.73-2.73l-.15-.09a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2Z" />
               <circle cx="12" cy="12" r="3" />
             </svg>
-          </button>
-        </div>
+        </button>
       </header>
 
       <main className={styles.main}>
-        {route === "plan" ? (
+        {screen === "plan" ? (
           <PlanningScreen doc={doc} changeDoc={changeDoc} />
         ) : (
-          <CurrentWeekScreen doc={doc} />
+          <CurrentWeekScreen doc={doc} onPlan={() => setScreen("plan")} />
         )}
       </main>
 
       {settingsOpen && (
         <SettingsDialog
-          shareUrl={shareUrl}
-          onNewPlan={() => setDocUrl(startFreshDoc())}
-          onOpenPlan={setDocUrl}
+          shareUrl={invitationUrl}
+          activeRelay={relay}
+          relayPreference={relayPreference}
+          onRelayChange={async (nextRelay) => {
+            if (relay && new URL(relay).toString() !== new URL(nextRelay).toString()) {
+              await changeRepoRelay(repo, nextRelay)
+              rememberConnection(docUrl, nextRelay)
+              setRelayOnline(true)
+              setRelay(nextRelay)
+            }
+            setPreferredRelay(nextRelay)
+            setRelayPreference(nextRelay)
+          }}
+          onEnableSharing={enableSync}
+          onImport={onImport}
+          onNewPlan={onNewPlan}
           onClose={() => setSettingsOpen(false)}
         />
       )}

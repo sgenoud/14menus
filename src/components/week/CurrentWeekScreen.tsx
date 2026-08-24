@@ -1,12 +1,17 @@
 import type { MenuPlanDoc } from "../../model/types"
 import { mondayOf, formatWeekStart } from "../../model/dates"
 import { nextDayKey, todayDayKey } from "../../model/weeks"
-import { navigate } from "../../useHashRoute"
 import { DayHeroCard } from "./DayHeroCard"
 import { WeekStrip } from "./WeekStrip"
 import styles from "./CurrentWeekScreen.module.css"
 
-export function CurrentWeekScreen({ doc }: { doc: MenuPlanDoc }) {
+export function CurrentWeekScreen({
+  doc,
+  onPlan = () => {},
+}: {
+  doc: MenuPlanDoc
+  onPlan?: () => void
+}) {
   const monday = mondayOf()
   const week = doc.weeks[monday]
   const today = todayDayKey()
@@ -16,7 +21,7 @@ export function CurrentWeekScreen({ doc }: { doc: MenuPlanDoc }) {
     return (
       <p className={styles.blank}>
         Cette semaine n'a pas encore de plan.{" "}
-        <button onClick={() => navigate("plan")}>Commencer à planifier</button>
+        <button onClick={onPlan}>Commencer à planifier</button>
       </p>
     )
   }
@@ -29,8 +34,8 @@ export function CurrentWeekScreen({ doc }: { doc: MenuPlanDoc }) {
       </header>
 
       <div className={styles.heroes}>
-        <DayHeroCard week={week} day={today} eyebrow="Aujourd'hui" />
-        <DayHeroCard week={week} day={tomorrow} eyebrow="Demain" />
+        <DayHeroCard week={week} day={today} eyebrow="Aujourd'hui" onPlan={onPlan} />
+        <DayHeroCard week={week} day={tomorrow} eyebrow="Demain" onPlan={onPlan} />
       </div>
 
       <section className={styles.rest}>

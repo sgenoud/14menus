@@ -10,9 +10,11 @@ import {
   weekStrip,
 } from "./helpers"
 
-test("boots by creating a document and putting its URL in the query string", async ({ page }) => {
-  const url = await bootFresh(page)
-  expect(url).toContain("doc=automerge")
+test("boots with a local document and a clean page URL", async ({ page }) => {
+  const document = await bootFresh(page)
+  expect(document).toMatch(/^automerge:/)
+  expect(new URL(page.url()).search).toBe("")
+  expect(new URL(page.url()).hash).toBe("")
   await expect(page.getByText("Aujourd'hui")).toBeVisible()
   await expect(page.getByText("Demain")).toBeVisible()
 })

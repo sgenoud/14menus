@@ -1,39 +1,52 @@
-export type ShareOutcome = "shared" | "copied" | "manual"
+export type ShareOutcome = "shared" | "copied" | "unavailable"
 
-/**
- * `navigator.share` and `navigator.clipboard` both need a secure context, and
- * the app is genuinely used over plain HTTP on a LAN. So: try the nice paths,
- * then the old `execCommand` on a selection, and finally report that the link
- * is selected and waiting to be copied by hand.
- */
-export async function shareLink(url: string, field: HTMLInputElement | null): Promise<ShareOutcome> {
-  if (navigator.share) {
-    try {
-      await navigator.share({ title: "14 menus", url })
-      return "shared"
-    } catch (error) {
-      // Cancelling the sheet is not a failure to fall back from.
-      if (error instanceof DOMException && error.name === "AbortError") return "shared"
-    }
+/** Whether this browser can actually open a native share sheet for a URL. */
+export function canShareLinks(): boolean {
+  if (typeof navigator.share !== "function") return false
+  try {
+    const payload = { url: window.location.href }
+    return typeof navigator.canShare !== "function" || navigator.canShare(payload)
+  } catch {
+    return false
   }
+}
 
+/** Opens the native share sheet. It deliberately does not fall back to copying. */
+export async function shareLink(url: string): Promise<ShareOutcome | undefined> {
+  if (!canShareLinks()) return "unavailable"
+  try {
+    await navigator.share({ title: "14 menus", url })
+    return "shared"
+  } catch (error) {
+    // Cancelling is neither success nor an error worth displaying.
+    if (error instanceof DOMException && error.name === "AbortError") return undefined
+    return "unavailable"
+  }
+}
+
+/** Copies a URL without opening a share sheet or revealing the link in the UI. */
+export async function copyLink(url: string): Promise<ShareOutcome> {
   try {
     if (navigator.clipboard?.writeText) {
       await navigator.clipboard.writeText(url)
       return "copied"
     }
   } catch {
-    // Denied or unavailable; the selection fallback below still works.
+    // Try the synchronous fallback below.
   }
 
-  if (field) {
-    field.focus()
-    field.select()
-    try {
-      if (document.execCommand("copy")) return "copied"
-    } catch {
-      // Deprecated and occasionally blocked, hence the last resort below.
-    }
+  const field = document.createElement("textarea")
+  field.value = url
+  field.setAttribute("readonly", "")
+  field.style.position = "fixed"
+  field.style.opacity = "0"
+  document.body.append(field)
+  field.select()
+  try {
+    return document.execCommand("copy") ? "copied" : "unavailable"
+  } catch {
+    return "unavailable"
+  } finally {
+    field.remove()
   }
-  return "manual"
 }

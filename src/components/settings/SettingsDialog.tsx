@@ -1,71 +1,110 @@
-import { useRef, useState } from "react"
-import type { AutomergeUrl } from "@automerge/react"
+import { useEffect, useRef, useState } from "react"
 import {
   DEFAULT_RELAY,
+  parseConnectionUrl,
   relayError,
-  relayUrl,
-  setRelayUrl,
-  writeRelayToLocation,
-} from "../../automerge/relay"
-import { openDoc, parseDocRef } from "../../automerge/docUrl"
-import { shareLink, type ShareOutcome } from "../../share"
+  type SyncConnection,
+} from "../../automerge/connection"
+import { canShareLinks, copyLink, shareLink, type ShareOutcome } from "../../share"
 import { Modal } from "../ui/Modal"
 import styles from "./SettingsDialog.module.css"
 
 type Props = {
-  /** The full page URL, including `?doc=` — what a second device needs. */
+  /** A transient invitation whose hash contains both the document and its relay. */
   shareUrl: string
+  activeRelay?: string
+  relayPreference: string
+  onRelayChange: (relay: string) => Promise<void>
+  onEnableSharing: () => Promise<void>
+  onImport: (connection: SyncConnection) => Promise<void>
   onNewPlan: () => void
-  onOpenPlan: (url: AutomergeUrl) => void
   onClose: () => void
 }
 
 const OUTCOME_MESSAGE: Record<ShareOutcome, string> = {
-  shared: "Lien partagé.",
+  shared: "Invitation partagée.",
   copied: "Lien copié.",
-  manual: "Le lien est sélectionné : copiez-le (⌘C).",
+  unavailable: "Cette action n'est pas disponible dans ce navigateur.",
 }
 
-export function SettingsDialog({ shareUrl, onNewPlan, onOpenPlan, onClose }: Props) {
+export function SettingsDialog({
+  shareUrl,
+  activeRelay,
+  relayPreference,
+  onRelayChange,
+  onEnableSharing,
+  onImport,
+  onNewPlan,
+  onClose,
+}: Props) {
   const linkField = useRef<HTMLInputElement>(null)
-
   const [outcome, setOutcome] = useState<ShareOutcome>()
-  const [openRef, setOpenRef] = useState("")
-  const [opening, setOpening] = useState(false)
-  const [openError, setOpenError] = useState<string>()
-  const [relay, setRelay] = useState(relayUrl)
-  // Captured once, to tell "changed" from "as it was" without re-reading storage.
-  const [savedRelay] = useState(relayUrl)
-  const error = relayError(relay)
-  const relayChanged = relay.trim() !== savedRelay
+  const [showLink, setShowLink] = useState(false)
+  const [nativeShareAvailable] = useState(canShareLinks)
+  const [preparing, setPreparing] = useState(false)
+  const [sharingError, setSharingError] = useState<string>()
+  const configuredRelay = activeRelay ?? relayPreference
+  const [relay, setRelay] = useState(configuredRelay)
+  const [savingRelay, setSavingRelay] = useState(false)
+  const [relaySaveError, setRelaySaveError] = useState<string>()
+  const relayValidation = relayError(relay.trim())
+  const relayChanged = relay.trim() !== configuredRelay
+  const [importValue, setImportValue] = useState("")
+  const [importing, setImporting] = useState(false)
+  const [importError, setImportError] = useState<string>()
 
-  const openPlan = async () => {
-    const url = parseDocRef(openRef)
-    if (!url) {
-      setOpenError("Ni un lien de plan ni un identifiant")
+  const enableSharing = async () => {
+    setPreparing(true)
+    setSharingError(undefined)
+    try {
+      await onEnableSharing()
+    } catch {
+      setSharingError("Impossible de joindre le relais. Vérifiez la connexion ou son adresse.")
+    } finally {
+      setPreparing(false)
+    }
+  }
+
+  const send = async (method: "share" | "copy") => {
+    const result = await (method === "share" ? shareLink(shareUrl) : copyLink(shareUrl))
+    if (result) setOutcome(result)
+  }
+
+  const saveRelay = async () => {
+    if (relayValidation) return
+    setSavingRelay(true)
+    setRelaySaveError(undefined)
+    try {
+      await onRelayChange(relay.trim())
+    } catch {
+      setRelaySaveError("Impossible de joindre ce relais. Le plan reste sur le relais actuel.")
+    } finally {
+      setSavingRelay(false)
+    }
+  }
+
+  const importLink = async () => {
+    const connection = parseConnectionUrl(importValue)
+    if (!connection) {
+      setImportError("Ce lien ne contient pas une invitation valide.")
       return
     }
-    setOpening(true)
-    setOpenError(undefined)
+    setImporting(true)
+    setImportError(undefined)
     try {
-      onOpenPlan(await openDoc(url))
-      onClose()
+      await onImport(connection)
     } catch {
-      setOpenError("Plan introuvable. Vérifiez le lien, ou la connexion au relais.")
-    } finally {
-      setOpening(false)
+      setImportError("Impossible d'ouvrir ce plan. Vérifiez le lien et la connexion au relais.")
+      setImporting(false)
     }
   }
 
-  const applyRelay = () => {
-    if (error) return
-    const next = relay.trim()
-    setRelayUrl(next)
-    // Before the restart, so the old parameter is not still there to be adopted.
-    writeRelayToLocation(next)
-    // Network adapters are fixed when the repo is built, so this needs a restart.
-    window.location.reload()
-  }
+  useEffect(() => {
+    if (showLink) {
+      linkField.current?.focus()
+      linkField.current?.select()
+    }
+  }, [showLink])
 
   return (
     <Modal
@@ -75,130 +114,169 @@ export function SettingsDialog({ shareUrl, onNewPlan, onOpenPlan, onClose }: Pro
       header={<h2 className={styles.heading}>Réglages</h2>}
     >
       <div className={styles.content}>
-        <section className={styles.section}>
-          <h3 className={styles.title}>Partager ce plan</h3>
+        <section className={`${styles.section} ${styles.importSection}`}>
+          <h3 className={styles.title}>Ouvrir un plan partagé</h3>
           <p className={styles.hint}>
-            Toute personne ayant ce lien peut lire et modifier le plan. Il n'y a ni compte ni mot de
-            passe.
-          </p>
-          {savedRelay === "" ? (
-            <p className={styles.warning}>
-              Sans serveur de synchronisation, ce lien ne mènera à rien sur un autre appareil.
-            </p>
-          ) : (
-            savedRelay !== DEFAULT_RELAY && (
-              <p className={styles.note}>Le lien indique aussi votre serveur, {savedRelay}.</p>
-            )
-          )}
-          <div className={styles.row}>
-            <input
-              ref={linkField}
-              className={styles.field}
-              type="text"
-              readOnly
-              aria-label="Lien de ce plan"
-              value={shareUrl}
-              onFocus={(e) => e.currentTarget.select()}
-            />
-            <button
-              type="button"
-              className={styles.primary}
-              onClick={async () => setOutcome(await shareLink(shareUrl, linkField.current))}
-            >
-              Partager
-            </button>
-          </div>
-          {outcome && (
-            <p className={styles.note} role="status">
-              {OUTCOME_MESSAGE[outcome]}
-            </p>
-          )}
-        </section>
-
-        <section className={styles.section}>
-          <h3 className={styles.title}>Ouvrir un plan</h3>
-          <p className={styles.hint}>
-            Collez le lien reçu, ou l'identifiant du plan s'il est seul.
+            Collez une invitation reçue. Votre plan actuel peut rester local : il n'est pas
+            nécessaire de le rendre partageable avant d'en ouvrir un autre.
           </p>
           <form
             className={styles.row}
-            onSubmit={(e) => {
-              e.preventDefault()
-              void openPlan()
+            onSubmit={(event) => {
+              event.preventDefault()
+              void importLink()
             }}
           >
             <input
               className={styles.field}
-              type="text"
-              placeholder="https://… ou automerge:…"
-              aria-label="Lien ou identifiant du plan"
-              aria-invalid={Boolean(openError)}
-              value={openRef}
-              onChange={(e) => {
-                setOpenRef(e.target.value)
-                setOpenError(undefined)
+              type="url"
+              inputMode="url"
+              placeholder="https://…/#sync=…"
+              aria-label="Lien de plan reçu"
+              aria-invalid={Boolean(importError)}
+              value={importValue}
+              onChange={(event) => {
+                setImportValue(event.target.value)
+                setImportError(undefined)
               }}
             />
             <button
               type="submit"
               className={styles.primary}
-              disabled={opening || openRef.trim() === ""}
+              disabled={importing || importValue.trim() === ""}
             >
-              {opening ? "Recherche…" : "Ouvrir"}
+              {importing ? "Ouverture…" : "Ouvrir ce plan"}
             </button>
           </form>
-          {openError && (
+          {importError && (
             <p className={styles.error} role="alert">
-              {openError}
+              {importError}
             </p>
           )}
         </section>
 
         <section className={styles.section}>
-          <h3 className={styles.title}>Serveur de synchronisation</h3>
-          <p className={styles.hint}>
-            Le relais transporte les modifications entre vos appareils. Laissez vide pour ne rien
-            synchroniser : le plan restera sur cet appareil.
-          </p>
-          <div className={styles.row}>
-            <input
-              className={styles.field}
-              type="text"
-              inputMode="url"
-              placeholder="Aucun (cet appareil uniquement)"
-              aria-label="Adresse du relais"
-              aria-invalid={Boolean(error)}
-              value={relay}
-              onChange={(e) => setRelay(e.target.value)}
-            />
-            <button
-              type="button"
-              className={styles.primary}
-              disabled={Boolean(error) || !relayChanged}
-              onClick={applyRelay}
-            >
-              Appliquer
-            </button>
-          </div>
-          {error ? (
-            <p className={styles.error} role="alert">
-              {error}
-            </p>
+          <h3 className={styles.title}>Partager ce plan</h3>
+          {activeRelay ? (
+            <>
+              <p className={styles.syncOn}>
+                Plan partagé <span className={styles.relayAddress}>via {activeRelay}</span>
+              </p>
+              <p className={styles.hint}>
+                Toute personne ayant le lien peut lire et modifier les menus.
+              </p>
+              <div className={styles.row}>
+                <button type="button" className={styles.primary} onClick={() => void send("copy")}>
+                  Copier le lien
+                </button>
+                {nativeShareAvailable && (
+                  <button
+                    type="button"
+                    className={styles.secondary}
+                    onClick={() => void send("share")}
+                  >
+                    Partager…
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className={styles.link}
+                  onClick={() => setShowLink((visible) => !visible)}
+                >
+                  {showLink ? "Masquer le lien" : "Afficher le lien"}
+                </button>
+              </div>
+              {showLink && (
+                <input
+                  ref={linkField}
+                  className={`${styles.field} ${styles.linkField}`}
+                  type="url"
+                  readOnly
+                  aria-label="Invitation à ce plan"
+                  value={shareUrl}
+                  onFocus={(event) => event.currentTarget.select()}
+                />
+              )}
+              {outcome && (
+                <p className={styles.note} role="status">
+                  {OUTCOME_MESSAGE[outcome]}
+                </p>
+              )}
+            </>
           ) : (
-            relayChanged && <p className={styles.note}>L'application redémarrera.</p>
-          )}
-          {relay.trim() !== DEFAULT_RELAY && (
-            <button type="button" className={styles.link} onClick={() => setRelay(DEFAULT_RELAY)}>
-              Rétablir le relais public
-            </button>
+            <>
+              <p className={styles.syncLocal}>Plan local — enregistré sur cet appareil uniquement.</p>
+              <p className={styles.hint}>
+                Le rendre partageable l'enverra au relais configuré. Toute personne ayant ensuite
+                le lien pourra le modifier.
+              </p>
+              <button
+                type="button"
+                className={styles.primary}
+                disabled={preparing}
+                onClick={() => void enableSharing()}
+              >
+                {preparing ? "Préparation du partage…" : "Rendre partageable"}
+              </button>
+              {sharingError && (
+                <p className={styles.error} role="alert">
+                  {sharingError}
+                </p>
+              )}
+            </>
           )}
         </section>
+
+        <details className={styles.advanced}>
+          <summary>Options avancées</summary>
+          <section className={styles.advancedContent}>
+            <h3 className={styles.title}>Relais de synchronisation</h3>
+            <p className={styles.hint}>
+              {activeRelay
+                ? "Enregistrer une autre adresse déplace le partage de ce plan vers ce relais."
+                : "Ce relais sera utilisé lorsque ce plan local sera rendu partageable."}
+            </p>
+            <div className={styles.row}>
+              <input
+                className={styles.field}
+                type="text"
+                inputMode="url"
+                aria-label="Adresse du relais"
+                aria-invalid={Boolean(relayValidation)}
+                value={relay}
+                onChange={(event) => setRelay(event.target.value)}
+              />
+              <button
+                type="button"
+                className={styles.primary}
+                disabled={Boolean(relayValidation) || !relayChanged || savingRelay}
+                onClick={() => void saveRelay()}
+              >
+                {savingRelay ? "Connexion…" : "Enregistrer"}
+              </button>
+            </div>
+            {relayValidation && (
+              <p className={styles.error} role="alert">
+                {relayValidation}
+              </p>
+            )}
+            {relaySaveError && (
+              <p className={styles.error} role="alert">
+                {relaySaveError}
+              </p>
+            )}
+            {relay.trim() !== DEFAULT_RELAY && (
+              <button type="button" className={styles.link} onClick={() => setRelay(DEFAULT_RELAY)}>
+                Utiliser le relais par défaut
+              </button>
+            )}
+          </section>
+        </details>
 
         <section className={styles.section}>
           <h3 className={styles.title}>Nouveau plan</h3>
           <p className={styles.hint}>
-            Repart d'un plan vide. L'actuel n'est pas supprimé : gardez le lien ci-dessus pour y
-            revenir.
+            Repart d'un plan local vide. L'actuel reste enregistré sur cet appareil.
           </p>
           <button
             type="button"

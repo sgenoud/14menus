@@ -59,42 +59,48 @@ Tout l'état vit dans un document [Automerge](https://automerge.org) :
 
 - **IndexedDB** le garde sur cet appareil ;
 - **BroadcastChannel** synchronise les onglets ouverts ;
-- le relais public **`wss://sync.automerge.org`** permet d'ouvrir le même plan
-  sur un téléphone ou un second ordinateur.
+- aucun serveur n'est contacté par défaut.
 
-L'adresse du document est dans la query string (`?doc=automerge:…`) ; l'écran
-courant est dans le hash (`#/week`, `#/plan`). Partager l'URL complète partage
-le plan.
+L'adresse normale de l'application reste propre : ni le document ni l'écran
+courant n'y figurent. « La semaine » et « Planifier » sont simplement deux vues
+locales, pas des routes.
+
+L'en-tête indique en permanence si le plan est **local** ou **partagé**. Pour
+un plan local, les réglages demandent d'abord explicitement de le **Rendre
+partageable** et attendent que le relais soit joignable. Ils proposent ensuite
+de copier, afficher ou partager son lien.
+
+Le relais se configure dans les options avancées ;
+**`wss://sync.automerge.org`** est proposé initialement. Pour un plan local, ce
+choix indique où il sera partagé. Pour un plan déjà partagé, enregistrer une
+nouvelle adresse connecte d'abord le nouveau relais, puis y déplace la
+synchronisation et met à jour les prochains liens produits.
+
+L'invitation contient
+à la fois l'identifiant du document et le relais dans son fragment
+`#sync=…`. Le navigateur destinataire lit cette capacité, la mémorise localement,
+puis la retire immédiatement de la barre d'adresse avec `replaceState`.
 
 > ⚠️ `sync.automerge.org` est un relais **public** : toute personne disposant de
-> l'URL du document peut le lire et le modifier. Pas de mot de passe, pas de
-> compte.
+> l'invitation peut lire et modifier le plan. Le fait que le fragment disparaisse
+> évite de l'exposer durablement, mais ne remplace ni un compte ni un mot de passe.
 
-Le panneau **Réglages** (l'engrenage, en haut à droite) permet de partager le
-lien du plan courant, d'en ouvrir un autre (en collant son lien ou son seul
-identifiant), d'en démarrer un nouveau, et de changer de relais — ou de
-le vider pour ne rien synchroniser du tout. Le relais est un choix propre à
-l'appareil, gardé dans `localStorage` ; les adaptateurs réseau étant figés à la
-création du dépôt, en changer redémarre l'application.
+Une fois une invitation partagée ou acceptée, l'association entre ce document
+et son relais est gardée dans `localStorage`, afin que la synchronisation reprenne
+aux lancements suivants. Elle appartient au plan, pas à une configuration
+globale de l'appareil. Une invitation reçue peut aussi être collée directement
+dans les réglages, sans naviguer d'abord vers son URL.
 
-Un relais autre que le relais public est **inscrit dans le lien de partage**
-(`&relay=…`) : un plan qui ne vit que sur votre serveur n'est joignable que par
-là, et un lien sans cette indication n'y mènerait pas. Le destinataire adopte le
-relais que le lien désigne. Le relais public, lui, reste implicite pour garder
-les liens courts, et un paramètre vide est ignoré — un lien ne doit pas pouvoir
-couper la synchronisation en douce.
-
-Démarrer un nouveau plan ne supprime pas l'ancien : son lien continue d'y
-donner accès.
+Démarrer un nouveau plan ne supprime pas l'ancien, mais revient bien à un nouveau
+document local sans connexion de synchronisation.
 
 ## Application installable
 
 `14 menus` s'installe depuis le navigateur et fonctionne **hors ligne** : le
 service worker met en cache toute la coquille, y compris les ~3,5 Mo de
-WebAssembly d'Automerge, et les données vivent déjà en local dans IndexedDB. Une
-fois installée, l'application s'ouvre sur `start_url` sans `?doc=` ; l'adresse du
-dernier plan est donc mémorisée dans `localStorage` pour rouvrir le bon document
-au lieu d'en créer un vide à chaque lancement.
+WebAssembly d'Automerge, et les données vivent déjà en local dans IndexedDB.
+L'adresse du dernier plan est mémorisée dans `localStorage` pour le rouvrir au
+prochain lancement, sans avoir à exposer son identifiant dans l'URL.
 
 Hors ligne, la synchronisation entre appareils s'arrête simplement et reprend au
 retour du réseau — c'est Automerge qui s'en charge, sans conflit à trancher.

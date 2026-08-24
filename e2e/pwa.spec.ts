@@ -72,10 +72,11 @@ test("launching at the start URL reopens the last plan instead of a blank one", 
   await placeMenu(page, "Chou farci", /^Vendredi midi/)
   await waitForStorageFlush(page, docIdOf(url))
 
-  // What an installed app does: open start_url, with no ?doc= to go on.
+  // What an installed app does: open the clean start_url and recall local state.
   await page.goto("/")
-  await expect(page).toHaveURL(new RegExp(`doc=automerge`))
-  expect(docIdOf(page.url())).toBe(docIdOf(url))
+  await expect(page).toHaveURL((current) => current.search === "" && current.hash === "")
+  const reopened = await page.evaluate(() => localStorage.getItem("14-menus:last-doc"))
+  expect(docIdOf(reopened ?? "")).toBe(docIdOf(url))
   await tab(page, "La semaine").click()
   await expect(weekStrip(page).getByText("Chou farci")).toBeVisible()
 })

@@ -21,21 +21,26 @@ export function RecipeEditor({ menu, changeDoc }: Props) {
   const fileInput = useRef<HTMLInputElement>(null)
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string>()
+  const [error, setError] = useState("")
   const { link, text, photos } = menu.recipe
   const panelId = `recipe-${menu.id}`
 
   const importFiles = async (files: FileList | null) => {
     if (!files?.length) return
     setBusy(true)
-    setError(undefined)
+    setError("")
+    const failures: string[] = []
     try {
       for (const file of Array.from(files)) {
-        const photo = await importScreenshot(file)
-        changeDoc(addRecipePhoto(menu.id, photo))
+        try {
+          const photo = await importScreenshot(file)
+          changeDoc(addRecipePhoto(menu.id, photo))
+        } catch (cause) {
+          const message = cause instanceof Error ? cause.message : "Impossible d’ajouter l’image."
+          failures.push(`${file.name} : ${message}`)
+        }
       }
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Image illisible")
+      setError(failures.join("\n"))
     } finally {
       setBusy(false)
       if (fileInput.current) fileInput.current.value = ""
@@ -117,7 +122,7 @@ export function RecipeEditor({ menu, changeDoc }: Props) {
         />
       </div>
 
-      {error && <p className={styles.error}>{error}</p>}
+      <p className={styles.error} role="status">{error}</p>
 
       <button
         type="button"

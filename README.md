@@ -171,8 +171,11 @@ manipulation du document et rend les invariants testables — par exemple :
 supprimer un menu vide tous les créneaux qui le référençaient.
 
 Les captures de recette vivent **dans le document** pour se synchroniser comme
-le reste. `src/model/photos.ts` les réduit donc à 1600 px de côté et les
-ré-encode en WebP avant stockage ; au-delà de 1,5 Mo l'image est refusée.
+le reste. `src/model/photos.ts` les ré-encode en WebP (ou JPEG) avant stockage.
+La largeur est limitée à 1600 px, la hauteur à 4096 px pour préserver la
+lisibilité des captures verticales. Si le résultat dépasse 1,5 Mo, l’import
+essaie d’abord une compression plus forte, puis réduit les dimensions.
+Si la capture reste trop lourde, l’application propose de la recadrer.
 
 ## Pas encore fait
 

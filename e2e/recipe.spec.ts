@@ -90,6 +90,55 @@ test("screenshots survive a reload", async ({ page }) => {
   await expect(card.getByRole("button", { name: /Retirer l'image/ })).toHaveCount(1)
 })
 
+test("a large portrait capture keeps its width even if another file in the batch fails", async ({ page }) => {
+  await bootFresh(page)
+  await tab(page, "Planifier").click()
+  await addMenu(page, "Gâteau au citron")
+  await openRecipeEditor(page, "Gâteau au citron")
+
+  // Mimic a tall phone screenshot: a detailed image above small caption text.
+  const width = 1242
+  const height = 2688
+  const png = await page.evaluate(({ width, height }) => {
+    const canvas = document.createElement("canvas")
+    canvas.width = width
+    canvas.height = height
+    const context = canvas.getContext("2d")!
+    context.fillStyle = "white"
+    context.fillRect(0, 0, width, height)
+    const picture = context.createImageData(width, 800)
+    let seed = 42
+    for (let i = 0; i < picture.data.length; i += 4) {
+      seed = Math.imul(seed, 1664525) + 1013904223
+      picture.data[i] = seed & 255
+      picture.data[i + 1] = (seed >>> 8) & 255
+      picture.data[i + 2] = (seed >>> 16) & 255
+      picture.data[i + 3] = 255
+    }
+    context.putImageData(picture, 0, 0)
+    context.fillStyle = "black"
+    context.font = "24px sans-serif"
+    context.fillText("Mélanger ½ c. à café de levure et 150 g de farine.", 30, 880)
+    return canvas.toDataURL("image/png").split(",")[1]
+  }, { width, height })
+  const buffer = Buffer.from(png, "base64")
+  expect(buffer.length).toBeGreaterThan(1_500_000)
+
+  const card = menuCard(page, "Gâteau au citron")
+  await card.getByLabel("Ajouter des captures de la recette").setInputFiles([
+    { name: "illisible.png", mimeType: "image/png", buffer: Buffer.from("not a PNG") },
+    { name: "capture.png", mimeType: "image/png", buffer },
+  ])
+  await expect(card.getByRole("status")).toContainText("illisible.png : Image illisible")
+  const photo = card.getByRole("img", { name: "Recette, image 1" })
+  await expect(photo).toHaveJSProperty("naturalWidth", width)
+  await expect(photo).toHaveJSProperty("naturalHeight", height)
+  const storedBytes = await photo.evaluate(async (image: HTMLImageElement) =>
+    (await (await fetch(image.src)).blob()).size,
+  )
+  expect(storedBytes).toBeLessThanOrEqual(1_500_000)
+})
+
 test("clicking anywhere on the menu opens its recipe", async ({ page }) => {
   await bootFresh(page)
   await tab(page, "Planifier").click()

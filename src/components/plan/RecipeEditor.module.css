@@ -108,6 +108,13 @@
 .error {
   color: var(--warn);
   font-size: var(--text-xs);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+/* Keep the live region mounted without adding a gap before there's a message. */
+.error:empty {
+  position: absolute;
 }
 
 .disclosure {

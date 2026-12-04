@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useId, useRef, useState } from "react"
+import { DAY_ORDER, DAY_LABELS } from "../../model/weeks"
+import type { DayKey } from "../../model/types"
 import {
   DEFAULT_RELAY,
   parseConnectionUrl,
@@ -18,6 +20,8 @@ type Props = {
   onEnableSharing: () => Promise<void>
   onImport: (connection: SyncConnection) => Promise<void>
   onNewPlan: () => void
+  weekStart: DayKey
+  onWeekStartChange: (day: DayKey) => void
   onClose: () => void
 }
 
@@ -35,8 +39,13 @@ export function SettingsDialog({
   onEnableSharing,
   onImport,
   onNewPlan,
+  weekStart,
+  onWeekStartChange,
   onClose,
 }: Props) {
+  const weekStartId = useId()
+  const [draftWeekStart, setDraftWeekStart] = useState<DayKey>()
+  const [savedWeekStart, setSavedWeekStart] = useState<DayKey>()
   const linkField = useRef<HTMLInputElement>(null)
   const [outcome, setOutcome] = useState<ShareOutcome>()
   const [showLink, setShowLink] = useState(false)
@@ -114,6 +123,44 @@ export function SettingsDialog({
       header={<h2 className={styles.heading}>Réglages</h2>}
     >
       <div className={styles.content}>
+        <form
+          className={styles.section}
+          aria-labelledby={`${weekStartId}-label`}
+          onSubmit={(event) => {
+            event.preventDefault()
+            if (!draftWeekStart || draftWeekStart === weekStart) return
+            onWeekStartChange(draftWeekStart)
+            setSavedWeekStart(draftWeekStart)
+            setDraftWeekStart(undefined)
+          }}
+        >
+          <h3 className={styles.title} id={`${weekStartId}-label`}>
+            <label htmlFor={weekStartId}>Premier jour de la semaine</label>
+          </h3>
+          <p className={styles.hint} id={`${weekStartId}-hint`}>
+            Ce réglage s’applique à tout le plan. Les repas déjà placés gardent leur date.
+          </p>
+          <div className={styles.row}>
+            <select
+              id={weekStartId}
+              name="weekStart"
+              className={`${styles.field} ${styles.weekStart}`}
+              aria-describedby={`${weekStartId}-hint`}
+              value={draftWeekStart ?? weekStart}
+              onChange={(event) => {
+                setDraftWeekStart(DAY_ORDER.find((day) => day === event.target.value))
+                setSavedWeekStart(undefined)
+              }}
+            >
+              {DAY_ORDER.map((day) => <option key={day} value={day}>{DAY_LABELS[day]}</option>)}
+            </select>
+            <button type="submit" className={styles.primary} disabled={!draftWeekStart || draftWeekStart === weekStart}>
+              Appliquer
+            </button>
+          </div>
+          <p className={styles.note} aria-live="polite">{savedWeekStart === weekStart ? `Début de semaine : ${DAY_LABELS[weekStart]}.` : ""}</p>
+        </form>
+
         <section className={`${styles.section} ${styles.importSection}`}>
           <h3 className={styles.title}>Ouvrir un plan partagé</h3>
           <p className={styles.hint}>

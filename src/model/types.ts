@@ -38,7 +38,7 @@ export type Slot = {
 }
 
 export type Week = {
-  /** ISO date (YYYY-MM-DD) of the Monday this week starts on; also its key. */
+  /** ISO date (YYYY-MM-DD) of the first displayed day. */
   startDate: string
   days: Record<DayKey, Record<SlotKey, Slot>>
   /** Week-owned menu pool, in entry order. */
@@ -50,7 +50,12 @@ export type LegacyPlanDoc = {
   weeks: Record<string, Week>
 }
 
-export type StoredMenu = Menu & { monday: string; order: number }
+export type StoredMenu = Menu & {
+  /** Monday of the canonical week containing the planning week's Thursday. */
+  monday: string
+  order: number
+  sourceMenuId?: ImmutableString
+}
 export type SlotKeyInPlan = `${string}:${DayKey}:${SlotKey}`
 
 /** Absent inherits the template; false disables; null explicitly enables without a menu. */
@@ -59,6 +64,8 @@ export type SlotOverride = false | null | ImmutableString
 /** These maps are initialized once, not once per peer or once per week. */
 export type MenuPlanDoc = {
   schemaVersion: 2
+  /** Shared planning preference as a Monday-based index; absent means Monday. */
+  weekStartOffset?: number
   weekTemplates: Record<string, number>
   menus: Record<string, StoredMenu>
   slots: Partial<Record<SlotKeyInPlan, SlotOverride>>

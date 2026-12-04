@@ -1,10 +1,9 @@
 import { useEffect, useState } from "react"
-import type { Week } from "../../model/types"
+import type { DayKey, Week } from "../../model/types"
 import type { Change } from "../../model/mutations"
 import { assignMenu } from "../../model/mutations"
 import {
   DAY_LABELS,
-  DAY_ORDER,
   SLOT_LABELS,
   SLOT_ORDER,
   menuById,
@@ -15,6 +14,7 @@ import styles from "./AssignmentBoard.module.css"
 
 type Props = {
   week: Week
+  days: DayKey[]
   weekKey: string
   changeDoc: (fn: Change) => void
 }
@@ -24,7 +24,7 @@ type Props = {
  * mouse and a thumb, and no dependency. Arm a menu, tap a slot to fill it; tap
  * a filled slot with nothing armed to empty it.
  */
-export function AssignmentBoard({ week, weekKey, changeDoc }: Props) {
+export function AssignmentBoard({ week, days, weekKey, changeDoc }: Props) {
   const [armedId, setArmedId] = useState<string | null>(null)
 
   useEffect(() => {
@@ -81,7 +81,7 @@ export function AssignmentBoard({ week, weekKey, changeDoc }: Props) {
             </span>
           ))}
 
-          {DAY_ORDER.map((day) => (
+          {days.map((day) => (
             <div className={styles.row} key={day}>
               <span className={styles.dayName}>{DAY_LABELS[day]}</span>
               {SLOT_ORDER.map((slot) => {
@@ -102,7 +102,7 @@ export function AssignmentBoard({ week, weekKey, changeDoc }: Props) {
                       menu ? menu.title.trim() || "sans titre" : "vide"
                     }`}
                     className={`${styles.slot} ${menu ? styles.filled : styles.emptySlot}`}
-                    onClick={() => changeDoc(assignMenu(weekKey, day, slot, armedId))}
+                    onClick={() => changeDoc(assignMenu(weekKey, day, slot, armedId, days[0]))}
                   >
                     {menu ? menu.title.trim() || "Sans titre" : armedId ? "Placer ici" : "vide"}
                   </button>

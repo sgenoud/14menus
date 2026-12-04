@@ -113,6 +113,10 @@
     grid-column: 1 / -1;
     grid-row: 2;
   }
+
+  .tab {
+    padding-inline: var(--space-3);
+  }
 }
 
 .main {

@@ -8,7 +8,7 @@ import { CurrentWeekScreen } from "./week/CurrentWeekScreen"
 import { PlanningScreen } from "./plan/PlanningScreen"
 
 /**
- * A smoke test, not a UI test: both screens must render a realistic document
+ * A smoke test, not a UI test: the screens must render a realistic document
  * without throwing. It is the cheapest guard against a broken prop contract.
  * The screens read the real clock, so the fixture is keyed on today's Monday.
  */
@@ -47,7 +47,7 @@ describe("screens", () => {
   })
 
   it("renders the planning screen", () => {
-    const html = renderToStaticMarkup(<PlanningScreen doc={planned()} changeDoc={() => {}} />)
+    const html = renderToStaticMarkup(<PlanningScreen doc={planned()} current={mondayOf()} weekKey={mondayOf()} changeDoc={() => {}} onSelect={() => {}} onBrowseHistory={() => {}} />)
     expect(html).toContain("Soupe de potiron")
     expect(html).toContain("Cette semaine")
   })
@@ -55,6 +55,6 @@ describe("screens", () => {
   it("renders an untouched document", () => {
     const doc = initialDoc()
     expect(() => renderToStaticMarkup(<CurrentWeekScreen doc={doc} />)).not.toThrow()
-    expect(() => renderToStaticMarkup(<PlanningScreen doc={doc} changeDoc={() => {}} />)).not.toThrow()
+    expect(() => renderToStaticMarkup(<PlanningScreen doc={doc} current={mondayOf()} weekKey={mondayOf()} changeDoc={() => {}} onSelect={() => {}} onBrowseHistory={() => {}} />)).not.toThrow()
   })
 })

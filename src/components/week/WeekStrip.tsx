@@ -1,18 +1,19 @@
 import type { DayKey, Week } from "../../model/types"
-import { DAY_LABELS, DAY_ORDER, SLOT_LABELS, SLOT_ORDER, menuById } from "../../model/weeks"
+import { DAY_LABELS, SLOT_LABELS, SLOT_ORDER, menuById } from "../../model/weeks"
 import { MenuCard } from "../ui/MenuCard"
 import styles from "./WeekStrip.module.css"
 
 type Props = {
   week: Week
+  days: DayKey[]
   today: DayKey
-  tomorrow: DayKey
+  tomorrow?: DayKey
 }
 
-export function WeekStrip({ week, today, tomorrow }: Props) {
+export function WeekStrip({ week, days, today, tomorrow }: Props) {
   return (
-    <ol className={styles.strip} aria-label="Toute la semaine">
-      {DAY_ORDER.map((day) => {
+    <ol className={styles.strip} role="list" aria-label="Toute la semaine">
+      {days.map((day) => {
         const highlight = day === today ? styles.today : day === tomorrow ? styles.tomorrow : ""
         return (
           <li className={`${styles.day} ${highlight}`} key={day}>

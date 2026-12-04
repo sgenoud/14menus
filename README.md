@@ -4,16 +4,20 @@ Sept jours, deux repas par jour : quatorze menus à trouver chaque semaine.
 
 Une petite application web pour décider ce qu'on mange cette semaine.
 
-Deux écrans :
+Trois écrans :
 
-- **La semaine** — ce qui est prévu, avec aujourd'hui et demain mis en avant.
+- **La semaine** — ce qui est prévu, avec aujourd'hui et demain mis en avant,
+  même si demain tombe dans la semaine suivante.
 - **Planifier** — en trois temps : quels créneaux remplir, quels menus préparer,
   puis quel menu va dans quel créneau.
+- **Anciens menus** — les menus des semaines antérieures à celle qu'on planifie,
+  les plus récents d'abord. On peut recopier un menu avec sa recette dans la
+  liste à placer, sans modifier l'original ni remplir un créneau.
 
-Une semaine va du lundi au dimanche et chaque jour a deux créneaux, midi et
-soir. À l'intérieur d'une semaine seuls les jours comptent ; la semaine
-elle-même est identifiée par la date de son lundi, et celle en cours est
-simplement celle qui commence ce lundi-ci — il n'y a rien à basculer à la main.
+Par défaut, une semaine va du lundi au dimanche, avec deux créneaux par jour :
+le midi et le soir. Le **Premier jour de la semaine** se change dans les réglages
+et se synchronise avec le plan. Choisir le mardi fait du lundi le dernier jour
+de la semaine, sans déplacer les repas déjà placés.
 
 Chaque menu a un titre, une description, et une **recette** : un lien, un texte
 complet, des captures d'écran, ou n'importe quelle combinaison des trois. La
@@ -153,10 +157,13 @@ src/
 ```
 
 En v2, une semaine affichée est une projection de trois **maps** : les modèles
-de créneaux par date de lundi, les menus par identifiant, et les créneaux
-modifiés par lundi/jour/repas. Ouvrir le plan ne crée pas de semaine vide. Deux
-appareils qui planifient le même lundi écrivent dans les mêmes maps partagées
-sans remplacer la semaine entière.
+de créneaux par semaine, les menus par identifiant et les créneaux modifiés
+par lundi/jour/repas. Chaque semaine de planification garde la clé historique
+du lundi qui précède son jeudi, même si son premier jour affiché change. Les
+créneaux restent rattachés à leur date réelle, calculée à partir de leur clé
+lundi/jour. Les menus peuvent donc rester dans leur liste d'origine tout en
+apparaissant à la date prévue. Ouvrir le plan ne crée pas de semaine vide, et
+deux appareils peuvent modifier les mêmes maps sans remplacer la semaine entière.
 
 Chaque écriture courante dans le document est une fonction nommée dans
 `src/model/mutations.ts`, ce qui garde les composants à l'écart de la

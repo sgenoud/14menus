@@ -1,16 +1,17 @@
-import type { Week } from "../../model/types"
+import type { DayKey, Week } from "../../model/types"
 import type { Change } from "../../model/mutations"
 import { toggleSlot } from "../../model/mutations"
-import { DAY_LABELS, DAY_ORDER, SLOT_LABELS, SLOT_ORDER, enabledSlots } from "../../model/weeks"
+import { DAY_LABELS, SLOT_LABELS, SLOT_ORDER, enabledSlots } from "../../model/weeks"
 import styles from "./SlotConfigGrid.module.css"
 
 type Props = {
   week: Week
+  days: DayKey[]
   weekKey: string
   changeDoc: (fn: Change) => void
 }
 
-export function SlotConfigGrid({ week, weekKey, changeDoc }: Props) {
+export function SlotConfigGrid({ week, days, weekKey, changeDoc }: Props) {
   const count = enabledSlots(week).length
 
   return (
@@ -27,7 +28,7 @@ export function SlotConfigGrid({ week, weekKey, changeDoc }: Props) {
           </span>
         ))}
 
-        {DAY_ORDER.map((day) => (
+        {days.map((day) => (
           <div className={styles.row} key={day}>
             <span className={styles.dayName}>{DAY_LABELS[day]}</span>
             {SLOT_ORDER.map((slot) => {
@@ -48,7 +49,7 @@ export function SlotConfigGrid({ week, weekKey, changeDoc }: Props) {
                     ) {
                       return
                     }
-                    changeDoc(toggleSlot(weekKey, day, slot))
+                    changeDoc(toggleSlot(weekKey, day, slot, days[0]))
                   }}
                 >
                   {enabled ? "Repas" : "—"}

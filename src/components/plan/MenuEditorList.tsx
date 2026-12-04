@@ -11,9 +11,10 @@ type Props = {
   week: Week
   weekKey: string
   changeDoc: (fn: Change) => void
+  onBrowseHistory: () => void
 }
 
-export function MenuEditorList({ week, weekKey, changeDoc }: Props) {
+export function MenuEditorList({ week, weekKey, changeDoc, onBrowseHistory }: Props) {
   const needed = enabledSlots(week).length
   // The card to hand the caret to once React has rendered it.
   const [pendingFocusId, setPendingFocusId] = useState<string | null>(null)
@@ -47,9 +48,14 @@ export function MenuEditorList({ week, weekKey, changeDoc }: Props) {
         </ul>
       )}
 
-      <button type="button" className={styles.add} onClick={handleAdd}>
-        + Ajouter un menu
-      </button>
+      <div className={styles.actions}>
+        <button type="button" className={styles.add} onClick={handleAdd}>
+          + Ajouter un menu
+        </button>
+        <button type="button" className={styles.history} onClick={onBrowseHistory}>
+          Reprendre un ancien menu
+        </button>
+      </div>
     </div>
   )
 }

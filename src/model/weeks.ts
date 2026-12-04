@@ -1,7 +1,7 @@
 import type { DayKey, Menu, SlotKey, Week } from "./types"
-import { formatShortDate, formatWeekStart, mondayOf, weeksBetween } from "./dates"
+import { DAY_ORDER, formatShortDate, planningWeekStart } from "./dates"
 
-export const DAY_ORDER: DayKey[] = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
+export { DAY_ORDER } from "./dates"
 export const SLOT_ORDER: SlotKey[] = ["midday", "evening"]
 
 export const DAY_LABELS: Record<DayKey, string> = {
@@ -76,28 +76,9 @@ export function recipeSummary(menu: Menu): string {
   return parts.join(" · ")
 }
 
-/** "Cette semaine" while it is worth saying, then the date. */
-export function weekTitle(weekKey: string, now: Date = new Date()): string {
-  switch (weeksBetween(mondayOf(now), weekKey)) {
-    case 0:
-      return "Cette semaine"
-    case 1:
-      return "Semaine prochaine"
-    case -1:
-      return "Semaine dernière"
-    default:
-      return formatWeekStart(weekKey, now)
-  }
-}
-
-/** The same idea, short enough for a row of tabs. */
-export function weekTabLabel(weekKey: string, now: Date = new Date()): string {
-  switch (weeksBetween(mondayOf(now), weekKey)) {
-    case 0:
-      return "Cette semaine"
-    case 1:
-      return "Semaine prochaine"
-    default:
-      return formatShortDate(weekKey)
-  }
+/** Compact labels for upcoming planning weeks. */
+export function weekTabLabel(weekKey: string, current: string, next: string, first: DayKey): string {
+  if (weekKey === current) return "Cette semaine"
+  if (weekKey === next) return "Semaine prochaine"
+  return formatShortDate(planningWeekStart(weekKey, first))
 }

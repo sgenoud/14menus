@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import { useDocHandle, useDocument, type AutomergeUrl, type Repo } from "@automerge/react"
 import type { DayKey, SlotKey, StoredPlan } from "./model/types"
-import type { Change } from "./model/mutations"
+import { setWeekStartDay, type Change } from "./model/mutations"
+import { weekStartDay } from "./model/plan"
 import { migrateV1ToV2 } from "./model/migrate"
-import { formatDate } from "./model/dates"
+import { formatDate, planningWeekKey } from "./model/dates"
 import { DAY_LABELS, SLOT_LABELS } from "./model/weeks"
 import { Splash } from "./Splash"
 import {
@@ -16,14 +17,16 @@ import {
 import { changeRepoRelay, enableRepoSync, repoRelayConnected } from "./automerge/repo"
 import { CurrentWeekScreen } from "./components/week/CurrentWeekScreen"
 import { PlanningScreen } from "./components/plan/PlanningScreen"
+import { MenuHistoryScreen } from "./components/plan/MenuHistoryScreen"
 import { SettingsDialog } from "./components/settings/SettingsDialog"
 import styles from "./App.module.css"
 
-type Screen = "week" | "plan"
+type Screen = "week" | "plan" | "history"
 
 const TABS: { screen: Screen; label: string }[] = [
   { screen: "week", label: "La semaine" },
   { screen: "plan", label: "Planifier" },
+  { screen: "history", label: "Anciens menus" },
 ]
 
 type Props = {
@@ -37,6 +40,7 @@ type Props = {
 export function App({ docUrl, repo, initialRelay, onNewPlan, onImport }: Props) {
   // These are views of one document, not destinations worth putting in history.
   const [screen, setScreen] = useState<Screen>("week")
+  const [selectedWeek, setSelectedWeek] = useState<string>()
   const [relay, setRelay] = useState(initialRelay)
   const [relayOnline, setRelayOnline] = useState(() => repoRelayConnected(repo))
   const [relayPreference, setRelayPreference] = useState(preferredRelay)
@@ -47,7 +51,16 @@ export function App({ docUrl, repo, initialRelay, onNewPlan, onImport }: Props) 
   const handle = useDocHandle<StoredPlan>(docUrl, { suspense: true })
   const mainRef = useRef<HTMLElement>(null)
   const wasWaitingForUpgrade = useRef(false)
+  const previousScreen = useRef(screen)
   const version = doc.schemaVersion
+
+  useEffect(() => {
+    if (previousScreen.current !== screen) {
+      mainRef.current?.focus({ preventScroll: true })
+      window.scrollTo(0, 0)
+    }
+    previousScreen.current = screen
+  }, [screen])
 
   useEffect(() => {
     if (version === 2 && wasWaitingForUpgrade.current) mainRef.current?.focus()
@@ -108,12 +121,17 @@ export function App({ docUrl, repo, initialRelay, onNewPlan, onImport }: Props) 
     if (draft.schemaVersion === 2) mutation(draft)
   })
   const review = doc.migrationSlotConflicts
+  const now = new Date()
+  const first = weekStartDay(doc)
+  const current = planningWeekKey(now, first)
+  const weekKey = selectedWeek && selectedWeek >= current ? selectedWeek : current
+  const selectWeek = (key: string) => setSelectedWeek(key === current ? undefined : key)
 
   return (
     <div className={styles.app}>
       <header className={styles.header}>
         <h1 className={styles.brand}>14 menus</h1>
-        <nav className={styles.nav}>
+        <nav className={styles.nav} aria-label="Vues du plan">
             {TABS.map(({ screen: target, label }) => (
               <button
                 key={target}
@@ -170,9 +188,17 @@ export function App({ docUrl, repo, initialRelay, onNewPlan, onImport }: Props) 
           </aside>
         )}
         {screen === "plan" ? (
-          <PlanningScreen doc={doc} changeDoc={changePlan} />
+          <PlanningScreen
+            doc={doc} current={current} weekKey={weekKey} changeDoc={changePlan}
+            onSelect={selectWeek} onBrowseHistory={() => setScreen("history")}
+          />
+        ) : screen === "history" ? (
+          <MenuHistoryScreen key={weekKey} doc={doc} weekKey={weekKey} changeDoc={changePlan} onBack={() => setScreen("plan")} />
         ) : (
-          <CurrentWeekScreen doc={doc} onPlan={() => setScreen("plan")} />
+          <CurrentWeekScreen doc={doc} now={now} onPlan={(key) => {
+            selectWeek(key)
+            setScreen("plan")
+          }} />
         )}
       </main>
 
@@ -194,6 +220,8 @@ export function App({ docUrl, repo, initialRelay, onNewPlan, onImport }: Props) 
           onEnableSharing={enableSync}
           onImport={onImport}
           onNewPlan={onNewPlan}
+          weekStart={first}
+          onWeekStartChange={(day) => changePlan(setWeekStartDay(day))}
           onClose={() => setSettingsOpen(false)}
         />
       )}

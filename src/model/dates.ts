@@ -1,8 +1,8 @@
-/**
- * Weeks are identified by the date of their Monday. Everything here works in
- * local time on whole days — no time zones, no clock arithmetic beyond
- * counting days.
- */
+import type { DayKey } from "./types"
+
+// ISO date strings are calendar dates, not timestamps. Use local calendar
+// arithmetic so adding a day still reaches the next date across DST.
+export const DAY_ORDER: readonly DayKey[] = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000
 
@@ -25,10 +25,39 @@ export function mondayOf(date: Date = new Date()): string {
   return toIso(monday)
 }
 
-export function addWeeks(iso: string, count: number): string {
+export function addDays(iso: string, count: number): string {
   const date = fromIso(iso)
-  date.setDate(date.getDate() + count * 7)
+  date.setDate(date.getDate() + count)
   return toIso(date)
+}
+
+export function addWeeks(iso: string, count: number): string {
+  return addDays(iso, count * 7)
+}
+
+function dayOffset(first: DayKey, day: DayKey): number {
+  return (DAY_ORDER.indexOf(day) - DAY_ORDER.indexOf(first) + 7) % 7
+}
+
+export function dayOrderFrom(first: DayKey): DayKey[] {
+  const index = DAY_ORDER.indexOf(first)
+  return [...DAY_ORDER.slice(index), ...DAY_ORDER.slice(0, index)]
+}
+
+/** A planning week keeps the existing Monday key of its Thursday, even when the start changes. */
+export function planningWeekKey(date: Date, first: DayKey): string {
+  const day = DAY_ORDER[(date.getDay() + 6) % 7]
+  return addDays(toIso(date), dayOffset(first, "thu") - dayOffset(first, day) - 3)
+}
+
+export function planningWeekStart(key: string, first: DayKey): string {
+  return addDays(key, 3 - dayOffset(first, "thu"))
+}
+
+/** The storage bucket for a dated slot can differ from its planning week's key. */
+export function slotMonday(key: string, first: DayKey, day: DayKey): string {
+  const offset = dayOffset(first, day) - dayOffset(first, "thu") + 3
+  return offset < 0 ? addWeeks(key, -1) : offset >= 7 ? addWeeks(key, 1) : key
 }
 
 /** Whole weeks from `from` to `to`; rounded, so a DST hour cannot skew it. */
@@ -56,6 +85,6 @@ export function formatShortDate(iso: string): string {
   return shortDayMonth.format(fromIso(iso))
 }
 
-export function formatWeekStart(iso: string, today: Date = new Date()): string {
-  return `Semaine du ${formatDate(iso, today)}`
+export function formatWeekRange(start: string, today: Date = new Date()): string {
+  return `Du ${formatDate(start, today)} au ${formatDate(addDays(start, 6), today)}`
 }

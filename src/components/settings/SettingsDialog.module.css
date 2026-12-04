@@ -47,6 +47,15 @@
   font-size: var(--text-field);
 }
 
+.weekStart {
+  min-block-size: 3rem;
+  font-size: max(1rem, 1em);
+}
+
+.note:empty {
+  margin-block-start: calc(-1 * var(--space-2));
+}
+
 .linkField {
   display: block;
   width: 100%;

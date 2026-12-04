@@ -70,7 +70,7 @@ export function MenuEditor({
           type="button"
           className={styles.delete}
           onClick={() => {
-            if (window.confirm(`Supprimer « ${menu.title || "ce menu"} » ?`)) {
+            if (window.confirm(`Supprimer « ${menu.title || "ce menu"} » ? Il sera retiré de tous ses créneaux.`)) {
               changeDoc(deleteMenu(menu.id))
             }
           }}

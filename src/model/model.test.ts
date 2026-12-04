@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest"
 import { emptyMenu, initialDoc, newId } from "./init"
-import { addMenu, assignMenu, deleteMenu, saveWeek, toggleSlot } from "./mutations"
-import { getWeek, nextWeekKey, upcomingWeekKeys } from "./plan"
-import { addWeeks, mondayOf, weeksBetween } from "./dates"
+import { addMenu, assignMenu, deleteMenu, saveWeek, setWeekStartDay, toggleSlot } from "./mutations"
+import { getWeek, nextWeekKey, pastMenuGroups, planningSlotKey, upcomingWeekKeys } from "./plan"
+import { addDays, addWeeks, dayOrderFrom, fromIso, mondayOf, planningWeekKey, planningWeekStart, weeksBetween } from "./dates"
 import {
   DAY_ORDER,
   hasRecipe,
@@ -80,6 +80,75 @@ describe("week views", () => {
     expect(next.days.mon.midday.enabled).toBe(false)
     expect(next.days.mon.evening).toEqual({ enabled: true, menuId: null })
     expect(next.menus).toEqual([])
+  })
+})
+
+describe("custom week starts", () => {
+  it.each(DAY_ORDER)("uses seven real dates and the same storage slot for a week starting on %s", (first) => {
+    const doc = initialDoc()
+    setWeekStartDay(first)(doc)
+    const start = planningWeekStart(MONDAY, first)
+    const days = dayOrderFrom(first)
+    for (const [index, day] of days.entries()) {
+      const date = fromIso(addDays(start, index))
+      expect(todayDayKey(date)).toBe(day)
+      expect(planningWeekKey(date, first)).toBe(MONDAY)
+      expect(planningSlotKey(doc, MONDAY, day, "evening")).toBe(`${mondayOf(date)}:${day}:evening`)
+    }
+    expect(planningWeekKey(fromIso(addDays(start, 7)), first)).toBe(addWeeks(MONDAY, 1))
+  })
+
+  it("keeps meals and overrides on their dates when switching to Tuesday and back", () => {
+    const doc = initialDoc()
+    const next = addWeeks(MONDAY, 1)
+    const menu = emptyMenu({ title: "Gratin" })
+    addMenu(next, menu)(doc)
+    assignMenu(next, "mon", "evening", menu.id)(doc)
+    toggleSlot(next, "mon", "midday")(doc)
+
+    setWeekStartDay("tue")(doc)
+    expect(getWeek(doc, MONDAY).startDate).toBe("2026-08-25")
+    expect(getWeek(doc, MONDAY).days.mon).toEqual({
+      midday: { enabled: false, menuId: null },
+      evening: { enabled: true, menuId: menu.id },
+    })
+    expect(getWeek(doc, MONDAY).menus.map(({ id }) => id)).toContain(menu.id)
+    expect(getWeek(doc, next).days.mon.evening.menuId).toBeNull()
+    assignMenu(MONDAY, "sun", "midday", menu.id, "tue")(doc)
+
+    setWeekStartDay("mon")(doc)
+    expect(getWeek(doc, next).days.mon.evening.menuId).toBe(menu.id)
+    expect(getWeek(doc, MONDAY).days.sun.midday.menuId).toBe(menu.id)
+    deleteMenu(menu.id)(doc)
+    expect(getWeek(doc, MONDAY).days.sun.midday.menuId).toBeNull()
+    expect(getWeek(doc, next).days.mon.evening.menuId).toBeNull()
+  })
+
+  it("inherits the closing Monday's layout without inheriting its assignments", () => {
+    const doc = initialDoc()
+    setWeekStartDay("tue")(doc)
+    toggleSlot(MONDAY, "mon", "midday", "tue")(doc)
+    expect(getWeek(doc, addWeeks(MONDAY, 1)).days.mon.midday).toEqual({ enabled: false, menuId: null })
+  })
+
+  it("does not write to a different Monday from a stale view", () => {
+    const doc = initialDoc()
+    setWeekStartDay("tue")(doc)
+    toggleSlot(MONDAY, "mon", "midday", "mon")(doc)
+    expect(doc.slots).toEqual({})
+  })
+})
+
+describe("previous menus", () => {
+  it("groups named or recipe-bearing entries newest first, excluding blanks and the target week", () => {
+    const doc = initialDoc()
+    addMenu(addWeeks(MONDAY, -2), emptyMenu({ title: "Salade" }))(doc)
+    addMenu(addWeeks(MONDAY, -1), emptyMenu({ title: "Tarte" }))(doc)
+    addMenu(addWeeks(MONDAY, -1), emptyMenu())(doc)
+    addMenu(MONDAY, emptyMenu({ title: "Tajine" }))(doc)
+    expect(pastMenuGroups(doc, MONDAY).map(({ menus }) => menus.map(({ title }) => title))).toEqual([
+      ["Tarte"], ["Salade"],
+    ])
   })
 })
 

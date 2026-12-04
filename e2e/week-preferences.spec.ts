@@ -1,0 +1,67 @@
+import { expect, test } from "@playwright/test"
+import { addMenu, bootFresh, docIdOf, menuCard, openRecipeEditor, placeMenu, planning, tab, waitForStorageFlush, weekStrip } from "./helpers"
+
+test("starts the week on Tuesday without moving Monday's meals", async ({ page }) => {
+  test.setTimeout(75_000) // This scenario also waits for IndexedDB and reloads the app.
+  await page.clock.setFixedTime(new Date(2026, 7, 31, 12))
+  const doc = await bootFresh(page)
+  await tab(page, "Planifier").click()
+  await addMenu(page, "Soupe du lundi")
+  await placeMenu(page, "Soupe du lundi", /^Lundi soir/)
+  await addMenu(page, "Tarte du mardi")
+  await placeMenu(page, "Tarte du mardi", /^Mardi soir/)
+
+  await page.getByRole("button", { name: "Réglages", exact: true }).click()
+  const settings = page.getByRole("dialog", { name: "Réglages" })
+  const firstDay = settings.getByRole("combobox", { name: "Premier jour de la semaine" })
+  await expect(firstDay).toHaveValue("mon")
+  await firstDay.selectOption("tue")
+  await settings.getByRole("button", { name: "Appliquer", exact: true }).click()
+  await expect(settings.getByText("Début de semaine : Mardi.")).toBeVisible()
+  await settings.getByRole("button", { name: "Fermer les réglages" }).click()
+
+  await expect(planning(page).slotToggles.getByRole("button").first()).toHaveAccessibleName("Créneau Mardi midi")
+  await tab(page, "La semaine").click()
+  const strip = weekStrip(page)
+  await expect(strip.getByRole("heading").first()).toHaveText("Mardi")
+  await expect(strip.getByRole("listitem").last()).toContainText("Soupe du lundi")
+  await expect(strip.getByText("Tarte du mardi")).toHaveCount(0)
+  const tomorrow = page.getByRole("article").filter({ hasText: "Demain" })
+  await expect(tomorrow.getByText("Tarte du mardi")).toBeVisible()
+  await tomorrow.getByRole("button", { name: "Rien de prévu — planifier" }).click()
+  await expect(page.getByRole("tab", { name: "Semaine prochaine" })).toHaveAttribute("aria-selected", "true")
+  await expect(planning(page).pool.getByRole("button", { name: /^Tarte du mardi/ })).toBeVisible()
+
+  await waitForStorageFlush(page, docIdOf(doc))
+  await page.reload({ waitUntil: "domcontentloaded" })
+  await expect(weekStrip(page).getByRole("heading").first()).toHaveText("Mardi")
+  await expect(weekStrip(page).getByRole("listitem").last()).toContainText("Soupe du lundi")
+})
+
+test("browses an earlier week and copies a menu into the selected plan", async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2026, 7, 26, 12))
+  await bootFresh(page)
+  await tab(page, "Planifier").click()
+  await addMenu(page, "Lasagnes")
+  await openRecipeEditor(page, "Lasagnes")
+  await page.getByLabel("Texte de la recette").fill("Cuire 40 minutes.")
+  await placeMenu(page, "Lasagnes", /^Dimanche soir/)
+  await page.getByRole("button", { name: "+ Nouvelle semaine" }).click()
+  await expect(page.getByRole("tab", { name: "Semaine prochaine" })).toHaveAttribute("aria-selected", "true")
+
+  await page.getByRole("button", { name: "Reprendre un ancien menu" }).click()
+  await expect(page.getByRole("heading", { name: "Menus des semaines précédentes" })).toBeVisible()
+  await page.getByRole("button", { name: "Ajouter au plan : Lasagnes" }).click()
+  await expect(page.getByRole("status")).toHaveText("« Lasagnes » ajouté aux menus à placer.")
+  await expect(page.getByRole("button", { name: "Déjà dans le plan : Lasagnes" })).toBeDisabled()
+  await page.getByRole("button", { name: "Retour à la planification" }).click()
+
+  await expect(page.getByRole("tab", { name: "Semaine prochaine" })).toHaveAttribute("aria-selected", "true")
+  await expect(menuCard(page, "Lasagnes")).toContainText("Pas encore placé")
+  await openRecipeEditor(page, "Lasagnes")
+  await expect(page.getByLabel("Texte de la recette")).toHaveValue("Cuire 40 minutes.")
+  await menuCard(page, "Lasagnes").getByLabel("Titre du menu").fill("Lasagnes aux épinards")
+  await placeMenu(page, "Lasagnes aux épinards", /^Lundi midi/)
+  await page.getByRole("tab", { name: "Cette semaine", exact: true }).click()
+  await expect(planning(page).slots.getByRole("button", { name: "Dimanche soir : Lasagnes" })).toBeVisible()
+})

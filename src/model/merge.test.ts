@@ -1,7 +1,7 @@
 import { change, clone, from, getHeads, merge } from "@automerge/automerge"
 import { describe, expect, it } from "vitest"
 import { emptyMenu, initialDoc } from "./init"
-import { addMenu, assignMenu, deleteMenu, saveWeek, setMenuText, toggleSlot } from "./mutations"
+import { addMenu, assignMenu, deleteMenu, reuseMenu, saveWeek, setMenuText, setWeekStartDay, toggleSlot } from "./mutations"
 import { getWeek } from "./plan"
 
 const PREVIOUS = "2026-08-24"
@@ -51,6 +51,45 @@ describe("v2 merge behavior", () => {
     expect(week.days.mon.evening.menuId).toBe(gratin.id)
     expect(week.days.tue.midday.menuId).toBe(soup.id)
     expect(getWeek(merge(clone(other), planned), MONDAY)).toEqual(week)
+  })
+
+  it("merges a week-start change and an offline Monday placement without moving the meal", () => {
+    const menu = emptyMenu({ title: "Gratin" })
+    const base = change(from(initialDoc()), addMenu(MONDAY, menu))
+    const changedStart = change(clone(base), setWeekStartDay("tue"))
+    const placed = change(clone(base), assignMenu(MONDAY, "mon", "evening", menu.id, "mon"))
+    const merged = merge(changedStart, placed)
+    expect(getWeek(merged, PREVIOUS).days.mon.evening.menuId).toBe(menu.id)
+    expect(getWeek(merged, MONDAY).days.mon.evening.menuId).toBeNull()
+  })
+
+  it("copies a previous menu and its recipe without changing or placing the original", () => {
+    const menu = emptyMenu({
+      title: "Gratin",
+      description: "De courgettes",
+      tags: ["été"],
+      recipe: {
+        link: "https://example.com/gratin",
+        text: "Cuire 40 minutes.",
+        photos: [{ id: "photo", mimeType: "image/webp", data: new Uint8Array([1, 2, 3]) }],
+      },
+    })
+    let doc = change(from(initialDoc()), (d) => {
+      addMenu(PREVIOUS, menu)(d)
+      assignMenu(PREVIOUS, "sun", "evening", menu.id)(d)
+    })
+    doc = change(doc, reuseMenu(MONDAY, menu.id))
+    doc = change(doc, reuseMenu(MONDAY, menu.id))
+    const planned = getWeek(doc, MONDAY)
+    expect(planned.menus).toHaveLength(1)
+    const [copy] = planned.menus
+    expect(copy.id).not.toBe(menu.id)
+    expect(copy).toMatchObject({ ...menu, id: copy.id, monday: MONDAY })
+    expect(planned.days.sun.evening.menuId).toBeNull()
+
+    doc = change(doc, setMenuText(copy.id, "title", "Gratin aux tomates"))
+    expect(doc.menus[menu.id].title).toBe("Gratin")
+    expect(getWeek(doc, PREVIOUS).days.sun.evening.menuId).toBe(menu.id)
   })
 
   it("does not edit a different menu when the original list order has changed", () => {

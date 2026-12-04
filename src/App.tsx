@@ -46,7 +46,15 @@ export function App({ docUrl, repo, initialRelay, onNewPlan, onImport }: Props) 
   const [relayPreference, setRelayPreference] = useState(preferredRelay)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [upgradeError, setUpgradeError] = useState<string>()
-  const [dismissedReview, setDismissedReview] = useState(false)
+  // App is keyed by docUrl. Keep this preference local to this browser and plan.
+  const reviewStorageKey = `14-menus:dismissed-migration-review:${docUrl}`
+  const [dismissedReview, setDismissedReview] = useState(() => {
+    try {
+      return localStorage.getItem(reviewStorageKey) === "1"
+    } catch {
+      return false
+    }
+  })
   const [doc, changeDoc] = useDocument<StoredPlan>(docUrl, { suspense: true })
   const handle = useDocHandle<StoredPlan>(docUrl, { suspense: true })
   const mainRef = useRef<HTMLElement>(null)
@@ -183,6 +191,11 @@ export function App({ docUrl, repo, initialRelay, onNewPlan, onImport }: Props) 
             </ul>
             <button type="button" onClick={() => {
               setDismissedReview(true)
+              try {
+                localStorage.setItem(reviewStorageKey, "1")
+              } catch {
+                // Still dismiss for this session if browser storage is blocked.
+              }
               mainRef.current?.focus()
             }}>Masquer ce résumé</button>
           </aside>

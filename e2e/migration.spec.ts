@@ -10,17 +10,23 @@ const MONDAY = "2026-08-31"
 const BEFORE_UPGRADE = "/__legacy_fixture"
 
 /** Seed an installed v1 plan using the repo's IndexedDB snapshot format. */
-async function seedLegacyPlan(page: Page) {
+async function seedLegacyPlan(page: Page, withSlotConflict = false) {
   const legacy = from<LegacyPlanDoc>({ weeks: { [PREVIOUS]: emptyWeek(PREVIOUS) } })
   const planned = change(clone(legacy, { actor: "01" }), (doc) => { doc.weeks[MONDAY] = emptyWeek(MONDAY) })
   const filled = change(planned, (doc) => {
     const menu = emptyMenu({ title: "Gratin retrouvé" })
     doc.weeks[MONDAY].menus.push(menu)
     doc.weeks[MONDAY].days.mon.evening.menuId = menu.id
+    if (withSlotConflict) doc.weeks[MONDAY].days.tue.midday.enabled = false
   })
   const stale = change(clone(legacy, { actor: "02" }), (doc) => { doc.weeks[MONDAY] = emptyWeek(MONDAY) })
-  const conflicting = merge(filled, stale)
-  expect(conflicting.weeks[MONDAY].menus).toEqual([])
+  const alternative = withSlotConflict ? change(stale, (doc) => {
+    const menu = emptyMenu({ title: "Soupe" })
+    doc.weeks[MONDAY].menus.push(menu)
+    doc.weeks[MONDAY].days.tue.midday.menuId = menu.id
+  }) : stale
+  const conflicting = merge(filled, alternative)
+  expect(conflicting.weeks[MONDAY].menus).toHaveLength(withSlotConflict ? 1 : 0)
 
   const url = generateAutomergeUrl()
   const key = [docIdOf(url), "snapshot", "legacy-fixture"]
@@ -64,4 +70,24 @@ test("upgrading the same plan recovers a hidden week and syncs to a waiting tab"
   await waitForStorageFlush(page, docIdOf(url))
   await page.reload()
   await expect(weekStrip(page).getByText("Gratin retrouvé")).toBeVisible()
+})
+
+test("a dismissed migration summary doesn't reopen on reload", async ({ page }) => {
+  const url = await seedLegacyPlan(page, true)
+  await page.clock.setFixedTime(new Date(2026, 7, 31, 12))
+  await page.goto("/")
+  await page.getByRole("button", { name: "Mettre à niveau le plan" }).click()
+  const review = page.getByRole("complementary", { name: "Créneaux à vérifier après la mise à niveau" })
+  await expect(review).toContainText("Mardi midi")
+  await waitForStorageFlush(page, docIdOf(url))
+
+  // Leave the summary visible until explicitly dismissed.
+  await page.reload()
+  await expect(review).toBeVisible()
+  await review.getByRole("button", { name: "Masquer ce résumé" }).click()
+  await expect(review).toHaveCount(0)
+
+  await page.reload()
+  await expect(weekStrip(page).getByText("Gratin retrouvé")).toBeVisible()
+  await expect(review).toHaveCount(0)
 })

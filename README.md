@@ -121,7 +121,8 @@ synchroniser la mise à niveau. L'identifiant du plan et le lien de partage ne c
 La mise à niveau récupère aussi les menus masqués par une création concurrente
 de la même semaine. Si deux versions avaient modifié le même créneau de façon
 incompatible, tous les menus sont conservés et un résumé indique les créneaux
-à vérifier. Les données d'origine restent dans le document pour récupération.
+à vérifier. Le bouton **Masquer ce résumé** mémorise ce choix pour ce plan dans
+le navigateur. Les données d'origine restent dans le document pour récupération.
 Les modifications faites dans une ancienne version après la mise à niveau ne sont
 pas reprises automatiquement.
 

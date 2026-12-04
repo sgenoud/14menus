@@ -15,6 +15,7 @@
     "test:e2e:build": "E2E_TARGET=preview playwright test"
   },
   "dependencies": {
+    "@automerge/automerge": "3.4.1",
     "@automerge/react": "^2.5.6",
     "react": "^19.2.8",
     "react-dom": "^19.2.8"

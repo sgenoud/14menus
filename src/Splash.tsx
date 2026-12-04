@@ -3,15 +3,21 @@ import styles from "./Splash.module.css"
 type Action = { label: string; onClick: () => void }
 
 type Props = {
+  title?: string
   message: string
   actions?: Action[]
+  error?: string
 }
 
-/** Boot, loading and unreachable-document states share one plain screen. */
-export function Splash({ message, actions = [] }: Props) {
+/** Boot, loading and document upgrade states share one plain screen. */
+export function Splash({ title, message, actions = [], error }: Props) {
   return (
-    <div className={styles.splash}>
-      <p className={styles.message}>{message}</p>
+    <main className={styles.splash}>
+      {title && <h1>{title}</h1>}
+      <div className={styles.message}>
+        <p>{message}</p>
+        <p className={styles.error} role="alert">{error}</p>
+      </div>
       {actions.length > 0 && (
         <div className={styles.actions}>
           {actions.map(({ label, onClick }, index) => (
@@ -26,6 +32,6 @@ export function Splash({ message, actions = [] }: Props) {
           ))}
         </div>
       )}
-    </div>
+    </main>
   )
 }

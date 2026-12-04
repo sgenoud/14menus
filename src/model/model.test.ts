@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { emptyMenu, initialDoc, newId } from "./init"
-import { addNextWeek, assignMenu, deleteMenu, ensureWeek, toggleSlot } from "./mutations"
+import { addMenu, assignMenu, deleteMenu, saveWeek, toggleSlot } from "./mutations"
+import { getWeek, nextWeekKey, upcomingWeekKeys } from "./plan"
 import { addWeeks, mondayOf, weeksBetween } from "./dates"
 import {
   DAY_ORDER,
@@ -9,7 +10,6 @@ import {
   todayDayKey,
   unassignedMenus,
   unfilledSlots,
-  weekKeys,
 } from "./weeks"
 
 /**
@@ -18,10 +18,6 @@ import {
  */
 
 const MONDAY = "2026-08-24"
-
-function docWithCurrentWeek() {
-  return initialDoc(new Date(2026, 7, 26)) // a Wednesday
-}
 
 describe("todayDayKey", () => {
   it("remaps JS Sunday-first days onto a Monday-first week", () => {
@@ -65,87 +61,89 @@ describe("weeksBetween", () => {
   })
 })
 
-describe("initialDoc", () => {
-  it("seeds the week containing today, keyed by its Monday", () => {
-    expect(weekKeys(docWithCurrentWeek())).toEqual([MONDAY])
+describe("week views", () => {
+  it("shows the current Monday without saving an empty week", () => {
+    const doc = initialDoc()
+    expect(upcomingWeekKeys(doc, MONDAY)).toEqual([MONDAY])
+    expect(getWeek(doc, MONDAY).menus).toEqual([])
+    expect(doc.weekTemplates).toEqual({})
   })
-})
 
-describe("ensureWeek", () => {
-  it("inherits the slot configuration of the closest earlier week", () => {
-    const doc = docWithCurrentWeek()
+  it("inherits the closest earlier layout, but not menus or assignments", () => {
+    const doc = initialDoc()
+    const menu = emptyMenu({ title: "Gratin" })
     toggleSlot(MONDAY, "mon", "midday")(doc)
-    doc.weeks[MONDAY].menus.push(emptyMenu())
+    addMenu(MONDAY, menu)(doc)
+    assignMenu(MONDAY, "mon", "evening", menu.id)(doc)
 
-    ensureWeek(addWeeks(MONDAY, 1))(doc)
-
-    const next = doc.weeks[addWeeks(MONDAY, 1)]
+    const next = getWeek(doc, addWeeks(MONDAY, 1))
     expect(next.days.mon.midday.enabled).toBe(false)
-    expect(next.days.mon.evening.enabled).toBe(true)
+    expect(next.days.mon.evening).toEqual({ enabled: true, menuId: null })
     expect(next.menus).toEqual([])
   })
-
-  it("leaves an existing week alone, so it is safe to run on every mount", () => {
-    const doc = docWithCurrentWeek()
-    const menu = emptyMenu({ title: "Gratin" })
-    doc.weeks[MONDAY].menus.push(menu)
-
-    ensureWeek(MONDAY)(doc)
-
-    expect(doc.weeks[MONDAY].menus).toHaveLength(1)
-  })
 })
 
-describe("addNextWeek", () => {
-  it("appends the week after the last one on file", () => {
-    const doc = docWithCurrentWeek()
-    addNextWeek(MONDAY)(doc)
-    addNextWeek(MONDAY)(doc)
+describe("saveWeek", () => {
+  it("freezes the inherited layout without creating any slot overrides", () => {
+    const doc = initialDoc()
+    const next = addWeeks(MONDAY, 1)
+    toggleSlot(MONDAY, "mon", "midday")(doc)
+    saveWeek(next)(doc)
+    toggleSlot(MONDAY, "mon", "midday")(doc)
+    saveWeek(next)(doc)
+    expect(getWeek(doc, next).days.mon.midday.enabled).toBe(false)
+    expect(Object.keys(doc.slots)).toEqual([`${MONDAY}:mon:midday`])
+  })
 
-    expect(weekKeys(doc)).toEqual([MONDAY, addWeeks(MONDAY, 1), addWeeks(MONDAY, 2)])
+  it("reserves the Monday after the last saved week", () => {
+    const doc = initialDoc()
+    saveWeek(nextWeekKey(doc, MONDAY))(doc)
+    saveWeek(nextWeekKey(doc, MONDAY))(doc)
+    expect(upcomingWeekKeys(doc, MONDAY)).toEqual([MONDAY, addWeeks(MONDAY, 1), addWeeks(MONDAY, 2)])
   })
 })
 
 describe("deleteMenu", () => {
   it("clears every slot that referenced the menu", () => {
-    const doc = docWithCurrentWeek()
+    const doc = initialDoc()
     const menu = emptyMenu({ title: "Gratin" })
-    doc.weeks[MONDAY].menus.push(menu)
+    addMenu(MONDAY, menu)(doc)
     assignMenu(MONDAY, "mon", "evening", menu.id)(doc)
     assignMenu(MONDAY, "wed", "midday", menu.id)(doc)
 
-    deleteMenu(MONDAY, menu.id)(doc)
+    deleteMenu(menu.id)(doc)
 
-    expect(doc.weeks[MONDAY].menus).toHaveLength(0)
-    expect(doc.weeks[MONDAY].days.mon.evening.menuId).toBeNull()
-    expect(doc.weeks[MONDAY].days.wed.midday.menuId).toBeNull()
+    expect(getWeek(doc, MONDAY).menus).toHaveLength(0)
+    expect(getWeek(doc, MONDAY).days.mon.evening.menuId).toBeNull()
+    expect(getWeek(doc, MONDAY).days.wed.midday.menuId).toBeNull()
   })
 })
 
 describe("toggleSlot", () => {
   it("drops the menu when a filled slot is disabled", () => {
-    const doc = docWithCurrentWeek()
+    const doc = initialDoc()
     const menu = emptyMenu()
-    doc.weeks[MONDAY].menus.push(menu)
+    addMenu(MONDAY, menu)(doc)
     assignMenu(MONDAY, "fri", "midday", menu.id)(doc)
 
     toggleSlot(MONDAY, "fri", "midday")(doc)
 
-    expect(doc.weeks[MONDAY].days.fri.midday.enabled).toBe(false)
-    expect(doc.weeks[MONDAY].days.fri.midday.menuId).toBeNull()
+    expect(getWeek(doc, MONDAY).days.fri.midday.enabled).toBe(false)
+    expect(getWeek(doc, MONDAY).days.fri.midday.menuId).toBeNull()
   })
 })
 
 describe("planning progress", () => {
   it("reports menus without a slot and slots without a menu", () => {
-    const doc = docWithCurrentWeek()
+    const doc = initialDoc()
     const placed = emptyMenu({ title: "Soupe" })
     const floating = emptyMenu({ title: "Tarte" })
-    doc.weeks[MONDAY].menus.push(placed, floating)
+    addMenu(MONDAY, placed)(doc)
+    addMenu(MONDAY, floating)(doc)
     assignMenu(MONDAY, "tue", "evening", placed.id)(doc)
 
-    expect(unassignedMenus(doc.weeks[MONDAY]).map((m) => m.title)).toEqual(["Tarte"])
-    expect(unfilledSlots(doc.weeks[MONDAY])).toHaveLength(13)
+    expect(unassignedMenus(getWeek(doc, MONDAY)).map((m) => m.title)).toEqual(["Tarte"])
+    expect(unfilledSlots(getWeek(doc, MONDAY))).toHaveLength(13)
   })
 })
 

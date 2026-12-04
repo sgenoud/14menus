@@ -8,9 +8,7 @@ import { RecipePhoto } from "../ui/RecipePhoto"
 import styles from "./RecipeEditor.module.css"
 
 type Props = {
-  weekKey: string
   menu: Menu
-  menuIndex: number
   changeDoc: (fn: Change) => void
 }
 
@@ -19,7 +17,7 @@ type Props = {
  * Folded away by default — most of the work on this screen is titles, and three
  * open recipe forms turn the menu list into a wall.
  */
-export function RecipeEditor({ weekKey, menu, menuIndex, changeDoc }: Props) {
+export function RecipeEditor({ menu, changeDoc }: Props) {
   const fileInput = useRef<HTMLInputElement>(null)
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -34,7 +32,7 @@ export function RecipeEditor({ weekKey, menu, menuIndex, changeDoc }: Props) {
     try {
       for (const file of Array.from(files)) {
         const photo = await importScreenshot(file)
-        changeDoc(addRecipePhoto(weekKey, menuIndex, photo))
+        changeDoc(addRecipePhoto(menu.id, photo))
       }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Image illisible")
@@ -69,7 +67,7 @@ export function RecipeEditor({ weekKey, menu, menuIndex, changeDoc }: Props) {
         placeholder="Lien vers la recette"
         aria-label="Lien de la recette"
         value={link}
-        onChange={(e) => changeDoc(setRecipeLink(weekKey, menuIndex, e.target.value))}
+        onChange={(e) => changeDoc(setRecipeLink(menu.id, e.target.value))}
       />
 
       <textarea
@@ -78,7 +76,7 @@ export function RecipeEditor({ weekKey, menu, menuIndex, changeDoc }: Props) {
         placeholder="Ou la recette en toutes lettres"
         aria-label="Texte de la recette"
         value={text}
-        onChange={(e) => changeDoc(setRecipeText(weekKey, menuIndex, e.target.value))}
+        onChange={(e) => changeDoc(setRecipeText(menu.id, e.target.value))}
       />
 
       <div className={styles.photos}>
@@ -93,7 +91,7 @@ export function RecipeEditor({ weekKey, menu, menuIndex, changeDoc }: Props) {
               type="button"
               className={styles.remove}
               aria-label={`Retirer l'image ${index + 1}`}
-              onClick={() => changeDoc(removeRecipePhoto(weekKey, menuIndex, photo.id))}
+              onClick={() => changeDoc(removeRecipePhoto(menu.id, photo.id))}
             >
               ×
             </button>

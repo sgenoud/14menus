@@ -1,6 +1,5 @@
 import type { DayKey, Menu, MenuPlanDoc, Slot, SlotKey, Week } from "./types"
 import { DAY_ORDER, SLOT_ORDER } from "./weeks"
-import { mondayOf } from "./dates"
 
 /**
  * `crypto.randomUUID` only exists in a secure context, so it is missing when the
@@ -29,24 +28,19 @@ export function emptyMenu(overrides: Partial<Menu> = {}): Menu {
   }
 }
 
-/**
- * A week whose slot configuration is copied from `template`, or fully enabled
- * when there is nothing to copy. The menu pool always starts empty: menus
- * belong to their week.
- */
-export function emptyWeek(startDate: string, template?: Week): Week {
+/** An empty week view; this object is never stored in a v2 plan. */
+export function emptyWeek(startDate: string): Week {
   const days = {} as Record<DayKey, Record<SlotKey, Slot>>
   for (const day of DAY_ORDER) {
     const slots = {} as Record<SlotKey, Slot>
     for (const slot of SLOT_ORDER) {
-      slots[slot] = { enabled: template ? template.days[day][slot].enabled : true, menuId: null }
+      slots[slot] = { enabled: true, menuId: null }
     }
     days[day] = slots
   }
   return { startDate, days, menus: [] }
 }
 
-export function initialDoc(now: Date = new Date()): MenuPlanDoc {
-  const monday = mondayOf(now)
-  return { weeks: { [monday]: emptyWeek(monday) } }
+export function initialDoc(): MenuPlanDoc {
+  return { schemaVersion: 2, weekTemplates: {}, menus: {}, slots: {} }
 }

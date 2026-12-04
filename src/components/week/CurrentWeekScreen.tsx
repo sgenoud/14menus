@@ -1,5 +1,6 @@
 import type { MenuPlanDoc } from "../../model/types"
 import { mondayOf, formatWeekStart } from "../../model/dates"
+import { getWeek } from "../../model/plan"
 import { nextDayKey, todayDayKey } from "../../model/weeks"
 import { DayHeroCard } from "./DayHeroCard"
 import { WeekStrip } from "./WeekStrip"
@@ -13,18 +14,9 @@ export function CurrentWeekScreen({
   onPlan?: () => void
 }) {
   const monday = mondayOf()
-  const week = doc.weeks[monday]
+  const week = getWeek(doc, monday)
   const today = todayDayKey()
   const tomorrow = nextDayKey(today)
-
-  if (!week) {
-    return (
-      <p className={styles.blank}>
-        Cette semaine n'a pas encore de plan.{" "}
-        <button onClick={onPlan}>Commencer à planifier</button>
-      </p>
-    )
-  }
 
   return (
     <div className={styles.screen}>

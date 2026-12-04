@@ -8,9 +8,7 @@ import styles from "./MenuEditor.module.css"
 
 type Props = {
   week: Week
-  weekKey: string
   menu: Menu
-  menuIndex: number
   changeDoc: (fn: Change) => void
   /** Set on a menu that has just been added, so typing can start straight away. */
   takeFocus?: boolean
@@ -19,9 +17,7 @@ type Props = {
 
 export function MenuEditor({
   week,
-  weekKey,
   menu,
-  menuIndex,
   changeDoc,
   takeFocus = false,
   onFocusTaken,
@@ -45,7 +41,7 @@ export function MenuEditor({
         placeholder="Titre du menu"
         aria-label="Titre du menu"
         value={menu.title}
-        onChange={(e) => changeDoc(setMenuText(weekKey, menuIndex, "title", e.target.value))}
+        onChange={(e) => changeDoc(setMenuText(menu.id, "title", e.target.value))}
       />
 
       {/* One line to start with; `field-sizing: content` grows it as you type. */}
@@ -55,10 +51,10 @@ export function MenuEditor({
         placeholder="Description (optionnel)"
         aria-label="Description"
         value={menu.description}
-        onChange={(e) => changeDoc(setMenuText(weekKey, menuIndex, "description", e.target.value))}
+        onChange={(e) => changeDoc(setMenuText(menu.id, "description", e.target.value))}
       />
 
-      <RecipeEditor weekKey={weekKey} menu={menu} menuIndex={menuIndex} changeDoc={changeDoc} />
+      <RecipeEditor menu={menu} changeDoc={changeDoc} />
 
       <footer className={styles.footer}>
         {uses.length === 0 ? (
@@ -75,7 +71,7 @@ export function MenuEditor({
           className={styles.delete}
           onClick={() => {
             if (window.confirm(`Supprimer « ${menu.title || "ce menu"} » ?`)) {
-              changeDoc(deleteMenu(weekKey, menu.id))
+              changeDoc(deleteMenu(menu.id))
             }
           }}
         >

@@ -1,102 +1,87 @@
-import { updateText } from "@automerge/react"
+import { ImmutableString, updateText } from "@automerge/react"
 import type { DayKey, Menu, MenuPlanDoc, RecipePhoto, SlotKey } from "./types"
-import { emptyWeek } from "./init"
-import { ALL_SLOTS, weekKeys } from "./weeks"
-import { addWeeks } from "./dates"
+import { getSlot, slotKey, weekMenus, weekTemplate } from "./plan"
+import { ALL_SLOTS } from "./weeks"
 
-/**
- * Every write is a named change function of `(doc) => void`, so components stay
- * free of document surgery and the invariants below can be unit-tested against
- * a plain object. `w` is always a week key: the ISO date of its Monday.
- */
 export type Change = (doc: MenuPlanDoc) => void
 
-/**
- * Creates the week starting on `monday` if the document has not got it yet,
- * inheriting the slot configuration of the closest earlier week. Idempotent, so
- * it is safe to run on every mount.
- */
-export const ensureWeek =
+/** Only save the template, never a week container or empty slot values. */
+export const saveWeek =
   (monday: string): Change =>
   (d) => {
-    if (d.weeks[monday]) return
-    const previous = weekKeys(d)
-      .filter((key) => key < monday)
-      .pop()
-    d.weeks[monday] = emptyWeek(monday, previous ? d.weeks[previous] : undefined)
-  }
-
-/** The Monday after the last week on file — what "+ Nouvelle semaine" adds. */
-export const addNextWeek =
-  (monday: string): Change =>
-  (d) => {
-    const last = weekKeys(d).pop()
-    const next = addWeeks(last && last > monday ? last : monday, 1)
-    ensureWeek(next)(d)
+    if (d.weekTemplates[monday] === undefined) d.weekTemplates[monday] = weekTemplate(d, monday)
   }
 
 export const toggleSlot =
   (w: string, day: DayKey, slot: SlotKey): Change =>
   (d) => {
-    const target = d.weeks[w].days[day][slot]
-    target.enabled = !target.enabled
-    // A disabled slot must not keep holding a menu.
-    if (!target.enabled) target.menuId = null
+    saveWeek(w)(d)
+    d.slots[slotKey(w, day, slot)] = getSlot(d, w, day, slot).enabled ? false : null
   }
 
 export const addMenu =
   (w: string, menu: Menu): Change =>
   (d) => {
-    d.weeks[w].menus.push(menu)
+    if (d.menus[menu.id]) return
+    saveWeek(w)(d)
+    const order = weekMenus(d, w).reduce((last, item) => Math.max(last, item.order + 1), 0)
+    d.menus[menu.id] = { ...menu, monday: w, order }
   }
 
-/** Text fields go through `updateText` so concurrent typing merges instead of clobbering. */
+/** Use IDs, not positions that can change when another device adds or deletes a menu. */
 export const setMenuText =
-  (w: string, menuIndex: number, field: "title" | "description", value: string): Change =>
+  (id: string, field: "title" | "description", value: string): Change =>
   (d) => {
-    updateText(d, ["weeks", w, "menus", menuIndex, field], value)
+    if (d.menus[id]) updateText(d, ["menus", id, field], value)
   }
 
 export const setRecipeText =
-  (w: string, menuIndex: number, value: string): Change =>
+  (id: string, value: string): Change =>
   (d) => {
-    updateText(d, ["weeks", w, "menus", menuIndex, "recipe", "text"], value)
+    if (d.menus[id]) updateText(d, ["menus", id, "recipe", "text"], value)
   }
 
 export const setRecipeLink =
-  (w: string, menuIndex: number, value: string): Change =>
+  (id: string, value: string): Change =>
   (d) => {
-    d.weeks[w].menus[menuIndex].recipe.link = value
+    if (d.menus[id]) d.menus[id].recipe.link = value
   }
 
 export const addRecipePhoto =
-  (w: string, menuIndex: number, photo: RecipePhoto): Change =>
+  (id: string, photo: RecipePhoto): Change =>
   (d) => {
-    d.weeks[w].menus[menuIndex].recipe.photos.push(photo)
+    d.menus[id]?.recipe.photos.push(photo)
   }
 
 export const removeRecipePhoto =
-  (w: string, menuIndex: number, photoId: string): Change =>
+  (id: string, photoId: string): Change =>
   (d) => {
-    const photos = d.weeks[w].menus[menuIndex].recipe.photos
+    const photos = d.menus[id]?.recipe.photos
+    if (!photos) return
     const index = photos.findIndex((p) => p.id === photoId)
     if (index !== -1) photos.splice(index, 1)
   }
 
-/** Removing a menu must also clear every slot pointing at it. */
+/** Removing a menu clears every slot we know to be pointing at it. */
 export const deleteMenu =
-  (w: string, menuId: string): Change =>
+  (id: string): Change =>
   (d) => {
-    const week = d.weeks[w]
+    const menu = d.menus[id]
+    if (!menu) return
     for (const { day, slot } of ALL_SLOTS) {
-      if (week.days[day][slot].menuId === menuId) week.days[day][slot].menuId = null
+      const key = slotKey(menu.monday, day, slot)
+      const value = d.slots[key]
+      if (value && value.val === id) d.slots[key] = null
     }
-    const index = week.menus.findIndex((m) => m.id === menuId)
-    if (index !== -1) week.menus.splice(index, 1)
+    delete d.menus[id]
   }
 
 export const assignMenu =
   (w: string, day: DayKey, slot: SlotKey, menuId: string | null): Change =>
   (d) => {
-    d.weeks[w].days[day][slot].menuId = menuId
+    if (menuId !== null && d.menus[menuId]?.monday !== w) return
+    const target = getSlot(d, w, day, slot)
+    if (!target.enabled || target.menuId === menuId) return
+    saveWeek(w)(d)
+    d.slots[slotKey(w, day, slot)] = menuId === null ? null : new ImmutableString(menuId)
   }

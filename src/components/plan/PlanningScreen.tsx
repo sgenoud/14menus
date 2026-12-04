@@ -2,6 +2,7 @@ import { useState } from "react"
 import type { MenuPlanDoc } from "../../model/types"
 import type { Change } from "../../model/mutations"
 import { mondayOf } from "../../model/dates"
+import { getWeek } from "../../model/plan"
 import { weekTitle } from "../../model/weeks"
 import { WeekPicker } from "./WeekPicker"
 import { SlotConfigGrid } from "./SlotConfigGrid"
@@ -23,9 +24,8 @@ const STEPS = [
 export function PlanningScreen({ doc, changeDoc }: Props) {
   const monday = mondayOf()
   const [selected, setSelected] = useState(monday)
-  // A week can vanish under us if another device is editing; fall back to now.
-  const weekKey = doc.weeks[selected] ? selected : monday
-  const week = doc.weeks[weekKey]
+  const weekKey = selected > monday && Object.hasOwn(doc.weekTemplates, selected) ? selected : monday
+  const week = getWeek(doc, weekKey)
 
   return (
     <div className={styles.screen}>
@@ -34,21 +34,17 @@ export function PlanningScreen({ doc, changeDoc }: Props) {
         <p className={styles.subtitle}>{weekTitle(weekKey)}</p>
       </header>
 
-      <WeekPicker doc={doc} changeDoc={changeDoc} selected={weekKey} onSelect={setSelected} />
+      <WeekPicker doc={doc} changeDoc={changeDoc} monday={monday} selected={weekKey} onSelect={setSelected} />
 
-      {week && (
-        <>
-          <Step index={0}>
-            <SlotConfigGrid week={week} weekKey={weekKey} changeDoc={changeDoc} />
-          </Step>
-          <Step index={1}>
-            <MenuEditorList week={week} weekKey={weekKey} changeDoc={changeDoc} />
-          </Step>
-          <Step index={2}>
-            <AssignmentBoard week={week} weekKey={weekKey} changeDoc={changeDoc} />
-          </Step>
-        </>
-      )}
+      <Step index={0}>
+        <SlotConfigGrid week={week} weekKey={weekKey} changeDoc={changeDoc} />
+      </Step>
+      <Step index={1}>
+        <MenuEditorList week={week} weekKey={weekKey} changeDoc={changeDoc} />
+      </Step>
+      <Step index={2}>
+        <AssignmentBoard key={weekKey} week={week} weekKey={weekKey} changeDoc={changeDoc} />
+      </Step>
     </div>
   )
 }

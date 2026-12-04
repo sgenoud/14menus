@@ -1,4 +1,4 @@
-import type { DayKey, Menu, MenuPlanDoc, SlotKey, Week } from "./types"
+import type { DayKey, Menu, SlotKey, Week } from "./types"
 import { formatShortDate, formatWeekStart, mondayOf, weeksBetween } from "./dates"
 
 export const DAY_ORDER: DayKey[] = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
@@ -29,17 +29,6 @@ export function todayDayKey(now: Date = new Date()): DayKey {
 
 export function nextDayKey(day: DayKey): DayKey {
   return DAY_ORDER[(DAY_ORDER.indexOf(day) + 1) % 7]
-}
-
-/** Every week the document holds, oldest first — ISO dates sort chronologically. */
-export function weekKeys(doc: MenuPlanDoc): string[] {
-  return Object.keys(doc.weeks).sort()
-}
-
-/** The weeks worth planning against: this one and anything still to come. */
-export function upcomingWeekKeys(doc: MenuPlanDoc, now: Date = new Date()): string[] {
-  const monday = mondayOf(now)
-  return weekKeys(doc).filter((key) => key >= monday)
 }
 
 export function menuById(week: Week, id: string | null): Menu | undefined {

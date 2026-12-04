@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { renderToStaticMarkup } from "react-dom/server"
 import { emptyMenu, initialDoc } from "../model/init"
-import { assignMenu, toggleSlot } from "../model/mutations"
+import { addMenu, assignMenu, toggleSlot } from "../model/mutations"
 import { mondayOf } from "../model/dates"
 import { DAY_ORDER } from "../model/weeks"
 import { CurrentWeekScreen } from "./week/CurrentWeekScreen"
@@ -21,7 +21,8 @@ function planned() {
     recipe: { link: "https://example.com/gratin", text: "", photos: [] },
   })
   const soupe = emptyMenu({ title: "Soupe de potiron" })
-  doc.weeks[week].menus.push(gratin, soupe)
+  addMenu(week, gratin)(doc)
+  addMenu(week, soupe)(doc)
   toggleSlot(week, "tue", "midday")(doc)
   for (const day of DAY_ORDER) {
     assignMenu(week, day, "evening", gratin.id)(doc)

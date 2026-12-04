@@ -34,13 +34,11 @@ export function MenuEditorList({ week, weekKey, changeDoc }: Props) {
 
       {week.menus.length > 0 && (
         <ul className={styles.list}>
-          {week.menus.map((menu, menuIndex) => (
+          {week.menus.map((menu) => (
             <MenuEditor
               key={menu.id}
               week={week}
-              weekKey={weekKey}
               menu={menu}
-              menuIndex={menuIndex}
               changeDoc={changeDoc}
               takeFocus={menu.id === pendingFocusId}
               onFocusTaken={clearPendingFocus}

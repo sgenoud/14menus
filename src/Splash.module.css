@@ -45,3 +45,8 @@
   color: var(--accent);
   border-color: var(--accent);
 }
+
+.error:not(:empty) {
+  margin-block-start: var(--space-2);
+  color: var(--warn);
+}

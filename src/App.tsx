@@ -1,8 +1,11 @@
-import { useEffect, useMemo, useState } from "react"
-import { useDocument, type AutomergeUrl, type Repo } from "@automerge/react"
-import type { MenuPlanDoc } from "./model/types"
-import { ensureWeek } from "./model/mutations"
-import { mondayOf } from "./model/dates"
+import { useEffect, useMemo, useRef, useState } from "react"
+import { useDocHandle, useDocument, type AutomergeUrl, type Repo } from "@automerge/react"
+import type { DayKey, SlotKey, StoredPlan } from "./model/types"
+import type { Change } from "./model/mutations"
+import { migrateV1ToV2 } from "./model/migrate"
+import { formatDate } from "./model/dates"
+import { DAY_LABELS, SLOT_LABELS } from "./model/weeks"
+import { Splash } from "./Splash"
 import {
   connectionUrl,
   preferredRelay,
@@ -38,15 +41,18 @@ export function App({ docUrl, repo, initialRelay, onNewPlan, onImport }: Props) 
   const [relayOnline, setRelayOnline] = useState(() => repoRelayConnected(repo))
   const [relayPreference, setRelayPreference] = useState(preferredRelay)
   const [settingsOpen, setSettingsOpen] = useState(false)
-  const [doc, changeDoc] = useDocument<MenuPlanDoc>(docUrl, { suspense: true })
+  const [upgradeError, setUpgradeError] = useState<string>()
+  const [dismissedReview, setDismissedReview] = useState(false)
+  const [doc, changeDoc] = useDocument<StoredPlan>(docUrl, { suspense: true })
+  const handle = useDocHandle<StoredPlan>(docUrl, { suspense: true })
+  const mainRef = useRef<HTMLElement>(null)
+  const wasWaitingForUpgrade = useRef(false)
+  const version = doc.schemaVersion
 
-  // Weeks roll over on their own: the current one is whichever starts today's
-  // Monday, so it is created on arrival if nobody has made it yet.
-  const monday = mondayOf()
-  const missing = !doc.weeks[monday]
   useEffect(() => {
-    if (missing) changeDoc(ensureWeek(monday))
-  }, [missing, monday, changeDoc])
+    if (version === 2 && wasWaitingForUpgrade.current) mainRef.current?.focus()
+    wasWaitingForUpgrade.current = version !== 2
+  }, [version])
 
   useEffect(() => {
     if (!relay) return
@@ -70,6 +76,38 @@ export function App({ docUrl, repo, initialRelay, onNewPlan, onImport }: Props) 
     setRelayOnline(true)
     setRelay(nextRelay)
   }
+
+  if (doc.schemaVersion !== 2) {
+    if (doc.schemaVersion !== undefined || !doc.weeks) {
+      return <Splash message="Cette version du plan n’est pas prise en charge par l’application." />
+    }
+    return (
+      <Splash
+        title="Mise à niveau du plan"
+        message={relay
+          ? "Laissez d’abord vos appareils synchroniser leurs dernières modifications. Lancez la mise à niveau sur un seul appareil, puis utilisez la version à jour de l’application sur les autres. Le lien de partage reste le même."
+          : "Mettez votre plan à niveau pour retrouver vos semaines et continuer à les modifier."}
+        error={upgradeError}
+        actions={[{
+          label: "Mettre à niveau le plan",
+          onClick: () => {
+            setUpgradeError(undefined)
+            try {
+              migrateV1ToV2(handle)
+            } catch (error) {
+              console.error(error)
+              setUpgradeError("La mise à niveau a échoué. Vous pouvez réessayer.")
+            }
+          },
+        }]}
+      />
+    )
+  }
+
+  const changePlan = (mutation: Change) => changeDoc((draft) => {
+    if (draft.schemaVersion === 2) mutation(draft)
+  })
+  const review = doc.migrationSlotConflicts
 
   return (
     <div className={styles.app}>
@@ -114,9 +152,25 @@ export function App({ docUrl, repo, initialRelay, onNewPlan, onImport }: Props) 
         </button>
       </header>
 
-      <main className={styles.main}>
+      <main ref={mainRef} tabIndex={-1} className={styles.main}>
+        {!dismissedReview && !!review?.length && (
+          <aside className={styles.upgradeReview} aria-labelledby="upgrade-review-heading">
+            <h2 id="upgrade-review-heading">Créneaux à vérifier après la mise à niveau</h2>
+            <p>Ces créneaux différaient entre les versions. Tous les menus ont été conservés.</p>
+            <ul>
+              {review.map((key) => {
+                const [monday, day, slot] = key.split(":") as [string, DayKey, SlotKey]
+                return <li key={key}>Semaine du {formatDate(monday)} : {DAY_LABELS[day]} {SLOT_LABELS[slot].toLowerCase()}</li>
+              })}
+            </ul>
+            <button type="button" onClick={() => {
+              setDismissedReview(true)
+              mainRef.current?.focus()
+            }}>Masquer ce résumé</button>
+          </aside>
+        )}
         {screen === "plan" ? (
-          <PlanningScreen doc={doc} changeDoc={changeDoc} />
+          <PlanningScreen doc={doc} changeDoc={changePlan} />
         ) : (
           <CurrentWeekScreen doc={doc} onPlan={() => setScreen("plan")} />
         )}

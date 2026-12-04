@@ -103,7 +103,23 @@ L'adresse du dernier plan est mémorisée dans `localStorage` pour le rouvrir au
 prochain lancement, sans avoir à exposer son identifiant dans l'URL.
 
 Hors ligne, la synchronisation entre appareils s'arrête simplement et reprend au
-retour du réseau — c'est Automerge qui s'en charge, sans conflit à trancher.
+retour du réseau. Deux menus ajoutés séparément sont conservés ; deux modifications
+concurrentes du même créneau peuvent produire un conflit limité à ce créneau.
+
+### Mise à niveau d'un plan existant
+
+Un ancien plan propose **Mettre à niveau le plan**. Pour un plan partagé, laissez
+les appareils synchroniser leurs dernières modifications, puis fermez l'ancienne
+version de l'application et lancez la mise à niveau **sur un seul appareil**.
+Ouvrez ensuite la version à jour sur les autres appareils et laissez-la
+synchroniser la mise à niveau. L'identifiant du plan et le lien de partage ne changent pas.
+
+La mise à niveau récupère aussi les menus masqués par une création concurrente
+de la même semaine. Si deux versions avaient modifié le même créneau de façon
+incompatible, tous les menus sont conservés et un résumé indique les créneaux
+à vérifier. Les données d'origine restent dans le document pour récupération.
+Les modifications faites dans une ancienne version après la mise à niveau ne sont
+pas reprises automatiquement.
 
 ### Contexte sécurisé
 
@@ -136,11 +152,13 @@ src/
   styles/      tokens.css (variables) + global.css ; le reste en CSS Modules
 ```
 
-Les semaines sont une **map indexée par la date de leur lundi**, pas une liste :
-si deux appareils ouvrent l'application le même lundi, ils créent la même clé
-au lieu de deux semaines en double, et les dates ISO se trient toutes seules.
+En v2, une semaine affichée est une projection de trois **maps** : les modèles
+de créneaux par date de lundi, les menus par identifiant, et les créneaux
+modifiés par lundi/jour/repas. Ouvrir le plan ne crée pas de semaine vide. Deux
+appareils qui planifient le même lundi écrivent dans les mêmes maps partagées
+sans remplacer la semaine entière.
 
-Chaque écriture dans le document est une fonction nommée dans
+Chaque écriture courante dans le document est une fonction nommée dans
 `src/model/mutations.ts`, ce qui garde les composants à l'écart de la
 manipulation du document et rend les invariants testables — par exemple :
 supprimer un menu vide tous les créneaux qui le référençaient.

@@ -43,7 +43,3 @@
   text-transform: uppercase;
   color: var(--text-muted);
 }
-
-.blank {
-  color: var(--text-muted);
-}

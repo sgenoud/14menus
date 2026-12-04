@@ -81,6 +81,7 @@ test("screenshots survive a reload", async ({ page }) => {
   await waitForStorageFlush(page, docIdOf(url))
 
   await page.reload()
+  await tab(page, "Planifier").click()
 
   // The form folds itself away again, so the summary is what reports the photo.
   const card = menuCard(page, "Tarte aux poireaux")

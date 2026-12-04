@@ -1,3 +1,5 @@
+import type { ImmutableString } from "@automerge/react"
+
 export type DayKey = "mon" | "tue" | "wed" | "thu" | "fri" | "sat" | "sun"
 export type SlotKey = "midday" | "evening"
 
@@ -43,11 +45,26 @@ export type Week = {
   menus: Menu[]
 }
 
-/**
- * Weeks are keyed by their Monday rather than held in a list: two devices that
- * both open the app on a Monday then create the same key instead of two
- * duplicate weeks, and ISO dates sort chronologically for free.
- */
-export type MenuPlanDoc = {
+export type LegacyPlanDoc = {
+  schemaVersion?: undefined
   weeks: Record<string, Week>
 }
+
+export type StoredMenu = Menu & { monday: string; order: number }
+export type SlotKeyInPlan = `${string}:${DayKey}:${SlotKey}`
+
+/** Absent inherits the template; false disables; null explicitly enables without a menu. */
+export type SlotOverride = false | null | ImmutableString
+
+/** These maps are initialized once, not once per peer or once per week. */
+export type MenuPlanDoc = {
+  schemaVersion: 2
+  weekTemplates: Record<string, number>
+  menus: Record<string, StoredMenu>
+  slots: Partial<Record<SlotKeyInPlan, SlotOverride>>
+  /** Kept after upgrading for recovery. Never written by v2. */
+  weeks?: LegacyPlanDoc["weeks"]
+  migrationSlotConflicts?: SlotKeyInPlan[]
+}
+
+export type StoredPlan = LegacyPlanDoc | MenuPlanDoc
